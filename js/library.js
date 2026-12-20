@@ -124,9 +124,6 @@ RC.Library = (function () {
   }
 
   function paintProgress(n, r) {
-    const p = progress(r);
-    const bar = n.querySelector('.progress');
-    if (bar) bar.style[n.classList.contains('spine') ? 'height' : 'width'] = (p * 100).toFixed(1) + '%';
     const pct = n.querySelector('.pct');
     if (pct) pct.textContent = progressText(r);
   }
@@ -238,7 +235,6 @@ RC.Library = (function () {
           url ? h('img', { class: 'spine-art', src: url, alt: '', draggable: 'false' }) : h('div', { class: 'spine-art gen-art' }),
           h('span', { class: 'spine-title rec-title', text: r.title }),
           h('span', { class: 'spine-artist rec-artist', text: r.artist || '' })),
-        h('div', { class: 'progress spine-progress', style: 'height:' + (progress(r) * 100).toFixed(1) + '%' }),
         removeBtn(r));
     }
     const meta = h('div', { class: m === 'crate' ? 'slide-meta' : 'tile-meta' },

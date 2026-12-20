@@ -146,11 +146,6 @@ body.has-mini #library { padding-bottom: calc(var(--safe-b) + 110px); }
 }
 .gen-title { font-size: 11cqw; line-height: 1.12; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 .gen-artist { font-size: 7cqw; opacity: 0.7; font-style: italic; }
-.progress {
-  position: absolute; left: 0; bottom: 0; height: 3px; z-index: 3;
-  background: var(--fg); opacity: 0.85; box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
-  border-radius: 0 2px 0 3px;
-}
 .remove {
   display: none; position: absolute; top: 6px; right: 6px; z-index: 4;
   width: 28px; height: 28px; border-radius: 50%; padding: 0;
@@ -227,7 +222,6 @@ body.has-mini #library { padding-bottom: calc(var(--safe-b) + 110px); }
 }
 .spine-title { font: 700 clamp(9px, calc(var(--w) * 0.44), 16px)/1.05 var(--body-font); letter-spacing: 0.02em; max-height: 64%; }
 .spine-artist { margin-top: auto; font: 500 clamp(8px, calc(var(--w) * 0.3), 11px)/1 var(--ui-font); color: rgba(243, 239, 230, 0.7); max-height: 32%; }
-.spine-progress { width: 2px; left: auto; right: 0; bottom: 0; border-radius: 0; opacity: 0.6; }
 .spine .remove { width: 20px; height: 20px; top: 3px; right: 50%; transform: translateX(50%); }
 .spine .remove svg { width: 12px; height: 12px; }
 
