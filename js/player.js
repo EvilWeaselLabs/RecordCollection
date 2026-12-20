@@ -1,0 +1,631 @@
+'use strict';
+
+// Playback, the turntable view, the mini player, bookmarks and the sleep timer.
+RC.Player = (function () {
+  const h = RC.h;
+  const S = RC.settings;
+  const $ = id => document.getElementById(id);
+  const SPEEDS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  const SLEEPS = [5, 15, 30, 45, 60, 90];
+  const SPIN_SEC = 1.8;
+
+  let audio, view, mini, panelEl;
+  let rec = null;
+  let files = null;
+  let idx = 0;
+  let url = null;
+  let st = null;
+  let speed = 1;
+  let order = [];
+  let pendingSeek = null;
+  let scrubbing = false;
+  let lastSave = 0;
+  let lastPosState = 0;
+  let errorRun = 0;
+  let sleep = null;
+  let fading = false;
+  let panelTab = 'tracks';
+  let lastChapter = -1;
+  let visible = false;
+
+  function init() {
+    audio = $('audio');
+    view = $('player');
+    mini = $('mini');
+    panelEl = $('panel');
+    audio.volume = S.volume;
+    $('pl-volume').value = S.volume;
+    if (RC.Files.iOS) $('pl-volume-wrap').hidden = true;
+
+    audio.addEventListener('loadedmetadata', () => {
+      if (pendingSeek != null) {
+        try { audio.currentTime = Math.min(pendingSeek, Math.max(0, (audio.duration || pendingSeek) - 0.5)); } catch (e) { /* not seekable yet */ }
+        pendingSeek = null;
+      }
+      const t = track();
+      if (t && isFinite(audio.duration) && Math.abs((t.duration || 0) - audio.duration) > 1) t.duration = audio.duration;
+      syncTime();
+    });
+    audio.addEventListener('timeupdate', onTime);
+    audio.addEventListener('play', onPlayState);
+    audio.addEventListener('pause', () => { onPlayState(); save(); });
+    audio.addEventListener('playing', () => { errorRun = 0; });
+    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('ratechange', setSpin);
+    audio.addEventListener('error', onError);
+
+    $('pl-close').onclick = () => RC.App.closePlayer();
+    $('pl-menu').onclick = () => { if (rec) RC.Library.recordMenu(rec.id, $('pl-menu')); };
+    $('pl-play').onclick = toggle;
+    $('pl-prev').onclick = prev;
+    $('pl-next').onclick = next;
+    $('pl-back').onclick = () => skip(-15);
+    $('pl-fwd').onclick = () => skip(30);
+    $('pl-shuffle').onclick = toggleShuffle;
+    $('pl-repeat').onclick = cycleRepeat;
+    $('pl-speed').onclick = () => speedMenu($('pl-speed'));
+    $('pl-sleep').onclick = () => sleepMenu($('pl-sleep'));
+    $('pl-mark').onclick = addBookmark;
+    $('pl-list').onclick = () => togglePanel();
+    $('panel-close').onclick = () => { panelEl.hidden = true; };
+    $('pl-volume').oninput = e => { audio.volume = +e.target.value; S.volume = audio.volume; S.save(); };
+
+    const scrub = $('pl-scrub');
+    scrub.addEventListener('input', () => { scrubbing = true; showTimes(+scrub.value); });
+    scrub.addEventListener('change', () => { scrubbing = false; seek(+scrub.value); });
+
+    $('mini-open').onclick = () => { if (rec) RC.App.showPlayer(); };
+    $('mini-play').onclick = () => { if (files) toggle(); else if (rec) RC.App.play(rec.id, { stay: true }); };
+    $('mini-next').onclick = () => { if (files) next(); };
+
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+    window.addEventListener('pagehide', save);
+    mediaSession();
+    setRepeatIcon();
+    $('pl-shuffle').classList.toggle('on', S.shuffle);
+  }
+
+  function track() { return rec && rec.tracks[idx]; }
+  function isPlaying() { return !!files && !audio.paused && !audio.ended; }
+
+  // Shows the last record in the mini player, paused, before its files are found.
+  function prime(r, state) {
+    rec = r;
+    st = state || { id: r.id, position: null, bookmarks: [] };
+    idx = st.position ? Math.min(st.position.track, r.tracks.length - 1) : 0;
+    speed = st.speed || 1;
+    paintRecord();
+    paintTrack();
+    const t = st.position ? st.position.time : 0;
+    showTimes(t);
+    mini.hidden = false;
+    document.body.classList.add('has-mini');
+  }
+
+  // Starts a record with its files; continues where it was left unless fromStart.
+  async function open(r, fileList, opts) {
+    opts = opts || {};
+    if (rec && files && rec.id !== r.id) save();
+    const same = rec && rec.id === r.id && files;
+    rec = r;
+    files = fileList;
+    if (!same || opts.fromStart) {
+      st = (await RC.DB.get('state', r.id)) || { id: r.id, position: null, bookmarks: [] };
+      speed = st.speed || 1;
+      makeOrder();
+      let start = st.position && !opts.fromStart ? { track: Math.min(st.position.track, r.tracks.length - 1), time: st.position.time || 0 } : { track: 0, time: 0 };
+      if (finished(start)) start = { track: 0, time: 0 };
+      if (S.shuffle && !st.position) start.track = order[0];
+      if (opts.at) start = opts.at;
+      paintRecord();
+      await load(start.track, start.time, true);
+    } else if (opts.at) {
+      jumpTo(opts.at.track, opts.at.time);
+    } else if (audio.paused) {
+      play();
+    }
+    S.lastRecord = r.id;
+    S.save();
+    mini.hidden = false;
+    document.body.classList.add('has-mini');
+  }
+
+  function finished(pos) {
+    const t = rec.tracks[pos.track];
+    return pos.track === rec.tracks.length - 1 && t && t.duration && pos.time >= t.duration - 2;
+  }
+
+  async function load(i, time, autoplay) {
+    idx = i;
+    lastChapter = -1;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(files[i]);
+    pendingSeek = time > 0 ? time : null;
+    audio.src = url;
+    audio.defaultPlaybackRate = speed;
+    audio.playbackRate = speed;
+    paintTrack();
+    showTimes(time || 0);
+    updateMetadata();
+    if (autoplay) play();
+    save();
+  }
+
+  function play() {
+    const p = audio.play();
+    if (p) p.catch(err => { if (err.name !== 'AbortError') console.warn(err); onPlayState(); });
+  }
+
+  function toggle() {
+    if (!files) return;
+    if (audio.paused) { fading = false; audio.volume = S.volume; play(); }
+    else audio.pause();
+  }
+
+  function seek(t) {
+    if (!files) return;
+    const d = audio.duration || (track() && track().duration) || 0;
+    t = Math.max(0, d ? Math.min(t, d - 0.25) : t);
+    if (audio.readyState >= 1) audio.currentTime = t;
+    else pendingSeek = t;
+    showTimes(t);
+    save(true);
+  }
+
+  // Skips within a track, carrying over into the next or previous one.
+  function skip(sec) {
+    if (!files) return;
+    const t = audio.currentTime + sec;
+    const d = audio.duration || 0;
+    if (t < 0 && idx > 0) { const p = idx - 1; load(p, Math.max(0, (rec.tracks[p].duration || 0) + t), !audio.paused); return; }
+    if (d && t > d - 0.25 && idx < rec.tracks.length - 1) { load(idx + 1, t - d, !audio.paused); return; }
+    seek(t);
+  }
+
+  function chapters() { const t = track(); return (t && t.chapters) || []; }
+
+  function chapterAt(time) {
+    const c = chapters();
+    let k = -1;
+    for (let i = 0; i < c.length; i++) if (c[i].start <= time + 0.01) k = i;
+    return k;
+  }
+
+  function next() {
+    if (!files) return;
+    const c = chapters(), k = chapterAt(audio.currentTime);
+    if (c.length && k + 1 < c.length) { seek(c[k + 1].start); return; }
+    const n = nextIndex(true);
+    if (n != null) load(n, 0, !audio.paused || audio.ended);
+  }
+
+  function prev() {
+    if (!files) return;
+    const c = chapters(), k = chapterAt(audio.currentTime), t = audio.currentTime;
+    const startHere = k >= 0 ? c[k].start : 0;
+    if (t - startHere > 3) { seek(startHere); return; }
+    if (k > 0) { seek(c[k - 1].start); return; }
+    const pos = order.indexOf(idx);
+    const p = pos > 0 ? order[pos - 1] : (S.repeat === 'all' ? order[order.length - 1] : null);
+    if (p == null) { seek(0); return; }
+    const pc = rec.tracks[p].chapters || [];
+    load(p, pc.length ? pc[pc.length - 1].start : 0, !audio.paused);
+  }
+
+  function nextIndex(manual) {
+    const pos = order.indexOf(idx);
+    if (pos + 1 < order.length) return order[pos + 1];
+    if (S.repeat === 'all' || manual) {
+      if (S.shuffle && S.repeat === 'all') makeOrder();
+      return S.repeat === 'all' ? order[0] : null;
+    }
+    return null;
+  }
+
+  function onEnded() {
+    if (sleep && sleep.kind === 'track') { setSleep(null); RC.toast('Sleep timer: stopped at the end of the track'); save(); return; }
+    if (S.repeat === 'one') { audio.currentTime = 0; play(); return; }
+    const n = nextIndex(false);
+    if (n != null) load(n, 0, true);
+    else { save(); onPlayState(); }
+  }
+
+  function onError() {
+    if (!audio.src || !rec) return;
+    const name = rec.tracks[idx].path.split('/').pop();
+    errorRun++;
+    RC.toast('This browser cannot play ' + name, 4000);
+    if (errorRun < rec.tracks.length) {
+      const n = nextIndex(false);
+      if (n != null) setTimeout(() => load(n, 0, true), 800);
+    }
+  }
+
+  function makeOrder() {
+    order = rec.tracks.map((_, i) => i);
+    if (S.shuffle) {
+      for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      const k = order.indexOf(idx);
+      if (k > 0) { order.splice(k, 1); order.unshift(idx); }
+    }
+  }
+
+  function toggleShuffle() {
+    S.shuffle = !S.shuffle;
+    S.save();
+    $('pl-shuffle').classList.toggle('on', S.shuffle);
+    if (rec) makeOrder();
+    RC.toast(S.shuffle ? 'Shuffle on' : 'Shuffle off', 1400);
+  }
+
+  function cycleRepeat() {
+    S.repeat = { off: 'all', all: 'one', one: 'off' }[S.repeat] || 'off';
+    S.save();
+    setRepeatIcon();
+    RC.toast({ off: 'Repeat off', all: 'Repeat the record', one: 'Repeat this track' }[S.repeat], 1400);
+  }
+
+  function setRepeatIcon() {
+    const b = $('pl-repeat');
+    b.innerHTML = RC.icon(S.repeat === 'one' ? 'repeat1' : 'repeat');
+    b.classList.toggle('on', S.repeat !== 'off');
+  }
+
+  function setSpeed(v) {
+    speed = v;
+    audio.defaultPlaybackRate = v;
+    audio.playbackRate = v;
+    $('pl-speed').textContent = fmtSpeed(v);
+    if (st) { st.speed = v; save(true); }
+  }
+
+  function fmtSpeed(v) { return (Math.round(v * 100) / 100) + 'x'; }
+
+  function speedMenu(anchor) {
+    RC.menu.open([h('div', { class: 'popover-title', text: 'Speed' }),
+      SPEEDS.map(v => h('button', { class: v === speed ? 'on' : '', text: fmtSpeed(v), onclick: () => { RC.menu.close(); setSpeed(v); } }))], anchor);
+  }
+
+  function sleepMenu(anchor) {
+    const hasCh = chapters().length > 0;
+    RC.menu.open([h('div', { class: 'popover-title', text: 'Sleep timer' }),
+      h('button', { class: !sleep ? 'on' : '', text: 'Off', onclick: () => { RC.menu.close(); setSleep(null); } }),
+      SLEEPS.map(m => h('button', { class: sleep && sleep.mins === m ? 'on' : '', text: m + ' minutes', onclick: () => { RC.menu.close(); setSleep({ kind: 'time', mins: m, until: Date.now() + m * 60000 }); } })),
+      hasCh && h('button', { class: sleep && sleep.kind === 'chapter' ? 'on' : '', text: 'End of chapter', onclick: () => { RC.menu.close(); setSleep({ kind: 'chapter', chapter: chapterAt(audio.currentTime), track: idx }); } }),
+      h('button', { class: sleep && sleep.kind === 'track' ? 'on' : '', text: 'End of track', onclick: () => { RC.menu.close(); setSleep({ kind: 'track' }); } })
+    ], anchor);
+  }
+
+  function setSleep(s) {
+    sleep = s;
+    paintSleep();
+    if (s) RC.toast(s.kind === 'time' ? 'Stopping in ' + s.mins + ' minutes' : s.kind === 'chapter' ? 'Stopping at the end of this chapter' : 'Stopping at the end of this track', 1800);
+  }
+
+  function paintSleep() {
+    const b = $('pl-sleep');
+    b.classList.toggle('on', !!sleep);
+    const lbl = $('pl-sleep-left');
+    if (!sleep) lbl.textContent = '';
+    else if (sleep.kind === 'time') lbl.textContent = Math.max(0, Math.ceil((sleep.until - Date.now()) / 60000)) + 'm';
+    else lbl.textContent = sleep.kind === 'chapter' ? 'ch' : 'tr';
+  }
+
+  function checkSleep() {
+    if (!sleep || audio.paused) return;
+    if (sleep.kind === 'time') {
+      const left = sleep.until - Date.now();
+      paintSleep();
+      if (left <= 0) { setSleep(null); fading = false; audio.pause(); audio.volume = S.volume; RC.toast('Sleep timer: stopped'); }
+      else if (left < 8000) { fading = true; audio.volume = S.volume * Math.max(0.05, left / 8000); }
+    } else if (sleep.kind === 'chapter') {
+      const k = chapterAt(audio.currentTime);
+      if (idx !== sleep.track || k > sleep.chapter) {
+        setSleep(null);
+        audio.pause();
+        const c = chapters();
+        if (idx === sleep.track && c[k]) audio.currentTime = c[k].start;
+        RC.toast('Sleep timer: stopped at the end of the chapter');
+      }
+    }
+  }
+
+  // Bookmarks.
+
+  async function addBookmark() {
+    if (!rec || !st) return;
+    const time = files ? audio.currentTime : (st.position ? st.position.time : 0);
+    st.bookmarks = st.bookmarks || [];
+    const dup = st.bookmarks.find(b => b.track === idx && Math.abs(b.time - time) < 2);
+    if (dup) { RC.toast('Already bookmarked here'); return; }
+    st.bookmarks.push({ id: Date.now().toString(36), track: idx, time, note: '', createdAt: Date.now() });
+    sortMarks();
+    await save(true);
+    RC.toast('Bookmarked ' + RC.time(time) + (rec.tracks.length > 1 ? ' in track ' + (idx + 1) : ''));
+    if (!panelEl.hidden && panelTab === 'marks') paintPanel();
+  }
+
+  function sortMarks() { st.bookmarks.sort((a, b) => a.track - b.track || a.time - b.time); }
+
+  async function jumpTo(trackIdx, time) {
+    if (!files) {
+      await RC.App.play(rec.id, { stay: true, at: { track: trackIdx, time } });
+      return;
+    }
+    if (trackIdx === idx) { seek(time); if (audio.paused) play(); }
+    else load(trackIdx, time, true);
+  }
+
+  // The state object is the record's saved position, speed and bookmarks.
+  async function save(force) {
+    if (!rec || !st || !files) return;
+    const now = Date.now();
+    if (!force && now - lastSave < 1000) return;
+    lastSave = now;
+    st.position = { track: idx, time: audio.readyState >= 1 ? audio.currentTime : (pendingSeek || 0), updatedAt: now };
+    st.speed = speed;
+    st.updatedAt = now;
+    try { await RC.DB.put('state', st); } catch (e) { console.warn('Could not save position', e); }
+    RC.Library.updateState(st);
+  }
+
+  async function reloadState(id) {
+    if (!rec || rec.id !== id) return;
+    st = (await RC.DB.get('state', id)) || { id, position: null, bookmarks: [] };
+    if (!panelEl.hidden) paintPanel();
+  }
+
+  // Painting.
+
+  function paintRecord() {
+    const cover = RC.Library.coverUrl(rec.id);
+    $('pl-record-title').textContent = rec.title;
+    $('pl-record-artist').textContent = rec.artist || '';
+    for (const id of ['pl-label', 'mini-label']) {
+      const el = $(id);
+      el.style.backgroundImage = cover ? 'url("' + cover + '")' : '';
+      el.style.setProperty('--hue', RC.Library.hue(rec));
+    }
+    $('pl-backdrop').style.backgroundImage = cover ? 'url("' + cover + '")' : '';
+    $('pl-backdrop').style.setProperty('--hue', RC.Library.hue(rec));
+    $('pl-speed').textContent = fmtSpeed(speed);
+    $('mini-record').textContent = rec.title;
+    if (!panelEl.hidden) paintPanel();
+  }
+
+  function coverChanged(id) {
+    if (rec && rec.id === id) { paintRecord(); updateMetadata(); }
+  }
+
+  function recordChanged(r) {
+    if (rec && rec.id === r.id) { r.tracks.forEach((t, i) => { if (rec.tracks[i] && !t.duration) t.duration = rec.tracks[i].duration; }); rec = r; paintRecord(); paintTrack(); }
+  }
+
+  function paintTrack() {
+    const t = track();
+    if (!t) return;
+    $('pl-track-title').textContent = t.title;
+    const sub = [];
+    if (rec.tracks.length > 1) sub.push('Track ' + (idx + 1) + ' of ' + rec.tracks.length);
+    if (t.artist && t.artist !== rec.artist) sub.push(t.artist);
+    $('pl-track-sub').textContent = sub.join('  -  ');
+    $('mini-track').textContent = t.title;
+    paintChapter(true);
+    $('pl-scrub').max = Math.max(1, Math.round(t.duration || 1));
+    if (!panelEl.hidden && panelTab === 'tracks') paintPanel();
+  }
+
+  function paintChapter(force) {
+    const c = chapters();
+    const k = c.length ? chapterAt(files ? audio.currentTime : 0) : -1;
+    if (!force && k === lastChapter) return;
+    lastChapter = k;
+    $('pl-chapter').textContent = k >= 0 ? (c[k].title || 'Chapter ' + (k + 1)) : '';
+    if (!force && !panelEl.hidden && panelTab === 'tracks') paintPanel();
+  }
+
+  function onTime() {
+    if (!scrubbing) syncTime();
+    paintChapter(false);
+    checkSleep();
+    setArm();
+    const now = Date.now();
+    if (now - lastSave > 5000) save(true);
+    if (now - lastPosState > 4000) { lastPosState = now; positionState(); }
+  }
+
+  function syncTime() { showTimes(audio.currentTime); }
+
+  function showTimes(t) {
+    const d = (isFinite(audio.duration) && files ? audio.duration : 0) || (track() && track().duration) || 0;
+    const scrub = $('pl-scrub');
+    if (d) scrub.max = Math.max(1, Math.round(d));
+    if (!scrubbing) scrub.value = t;
+    scrub.style.setProperty('--fill', d ? (t / d * 100).toFixed(2) + '%' : '0%');
+    $('pl-elapsed').textContent = RC.time(t);
+    $('pl-remaining').textContent = '-' + RC.time(Math.max(0, d - t) / (speed || 1));
+    $('mini-progress').style.width = d ? (t / d * 100).toFixed(2) + '%' : '0';
+  }
+
+  function onPlayState() {
+    const on = isPlaying();
+    $('pl-play').innerHTML = RC.icon(on ? 'pause' : 'play', 30);
+    $('pl-play').setAttribute('aria-label', on ? 'Pause' : 'Play');
+    $('mini-play').innerHTML = RC.icon(on ? 'pause' : 'play');
+    view.classList.toggle('playing', on);
+    mini.classList.toggle('playing', on);
+    RC.Library.setPlaying(rec && rec.id, on);
+    setArm();
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
+  }
+
+  function setSpin() {
+    document.documentElement.style.setProperty('--spin', (SPIN_SEC / (audio.playbackRate || 1)).toFixed(2) + 's');
+  }
+
+  // The tone arm rests off the record when paused and moves inwards through each track.
+  function setArm() {
+    const d = audio.duration || 0;
+    const f = d ? Math.min(1, audio.currentTime / d) : 0;
+    $('pl-arm').style.setProperty('--arm', (isPlaying() ? 17 + f * 20 : 0) + 'deg');
+  }
+
+  // Panel: tracks with chapters, and bookmarks.
+
+  function togglePanel(tab) {
+    if (!panelEl.hidden && (!tab || tab === panelTab)) { panelEl.hidden = true; return; }
+    if (tab) panelTab = tab;
+    panelEl.hidden = false;
+    paintPanel();
+  }
+
+  function paintPanel() {
+    if (!rec) return;
+    $('panel-tabs').replaceChildren(
+      h('button', { class: panelTab === 'tracks' ? 'on' : '', text: 'Tracks', onclick: () => { panelTab = 'tracks'; paintPanel(); } }),
+      h('button', { class: panelTab === 'marks' ? 'on' : '', text: 'Bookmarks', onclick: () => { panelTab = 'marks'; paintPanel(); } }));
+    const body = $('panel-body');
+    if (panelTab === 'tracks') {
+      const kNow = chapterAt(files ? audio.currentTime : 0);
+      const items = [];
+      rec.tracks.forEach((t, i) => {
+        items.push(h('button', { class: 'list-item track-row' + (i === idx ? ' current' : ''), onclick: () => jumpTo(i, 0) },
+          h('span', { class: 'track-no', text: String(i + 1) }),
+          h('span', { class: 'track-name', text: t.title }),
+          h('span', { class: 'track-dur', text: t.duration ? RC.time(t.duration) : '' })));
+        (t.chapters || []).forEach((c, k) => {
+          items.push(h('button', { class: 'list-item chapter-row' + (i === idx && k === kNow ? ' current' : ''), onclick: () => jumpTo(i, c.start) },
+            h('span', { class: 'track-name', text: c.title || 'Chapter ' + (k + 1) }),
+            h('span', { class: 'track-dur', text: RC.time(c.start) })));
+        });
+      });
+      body.replaceChildren(...items);
+      const cur = body.querySelector('.chapter-row.current') || body.querySelector('.current');
+      if (cur) requestAnimationFrame(() => cur.scrollIntoView({ block: 'center' }));
+    } else {
+      const marks = (st && st.bookmarks) || [];
+      body.replaceChildren(
+        h('div', { class: 'panel-actions' }, h('button', { class: 'pill-btn small', text: 'Bookmark this spot', onclick: addBookmark })),
+        ...(marks.length ? marks.map(markRow) : [h('div', { class: 'panel-note', text: 'No bookmarks yet. Press the bookmark button, or B on a keyboard, to mark the current spot. Bookmarks are kept with the record and go with its exported listening data.' })]));
+    }
+  }
+
+  function markRow(b) {
+    const t = rec.tracks[b.track];
+    const where = (rec.tracks.length > 1 ? 'Track ' + (b.track + 1) + '  ' : '') + RC.time(b.time);
+    const c = t && t.chapters && t.chapters.length ? t.chapters.filter(x => x.start <= b.time + 0.01).pop() : null;
+    return h('div', { class: 'mark-row' },
+      h('button', { class: 'list-item', onclick: () => jumpTo(b.track, b.time) },
+        b.note ? b.note : (c && c.title) || (t ? t.title : ''),
+        h('small', { text: where + (b.note && c && c.title ? '  -  ' + c.title : '') })),
+      h('button', { class: 'icon-btn', title: 'Edit note', 'aria-label': 'Edit note', html: RC.icon('list'), onclick: () => editMark(b) }),
+      h('button', { class: 'icon-btn', title: 'Delete bookmark', 'aria-label': 'Delete bookmark', html: RC.icon('close'), onclick: () => deleteMark(b) }));
+  }
+
+  async function editMark(b) {
+    const v = prompt('Note for this bookmark', b.note || '');
+    if (v == null) return;
+    b.note = v.trim();
+    await RC.DB.put('state', st);
+    paintPanel();
+  }
+
+  async function deleteMark(b) {
+    st.bookmarks = st.bookmarks.filter(x => x !== b);
+    await RC.DB.put('state', st);
+    paintPanel();
+  }
+
+  // Lock screen, headphones and media keys.
+
+  function mediaSession() {
+    if (!('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    const set = (a, fn) => { try { ms.setActionHandler(a, fn); } catch (e) { /* unsupported action */ } };
+    set('play', () => { if (files) play(); });
+    set('pause', () => audio.pause());
+    set('previoustrack', prev);
+    set('nexttrack', next);
+    set('seekbackward', d => skip(-((d && d.seekOffset) || 15)));
+    set('seekforward', d => skip((d && d.seekOffset) || 30));
+    set('seekto', d => { if (d && d.seekTime != null) seek(d.seekTime); });
+  }
+
+  function updateMetadata() {
+    if (!('mediaSession' in navigator) || !rec || typeof MediaMetadata === 'undefined') return;
+    const t = track();
+    const cover = RC.Library.coverUrl(rec.id);
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t ? t.title : rec.title, artist: (t && t.artist) || rec.artist || '', album: rec.title,
+      artwork: cover ? [{ src: cover, sizes: '640x640', type: 'image/jpeg' }] : []
+    });
+  }
+
+  function positionState() {
+    if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+    const d = audio.duration;
+    if (!isFinite(d) || !d) return;
+    try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: audio.playbackRate || 1, position: Math.min(audio.currentTime, d) }); } catch (e) { /* bad values */ }
+  }
+
+  // Keyboard.
+
+  function onKey(e) {
+    if (!rec || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('input[type="text"], textarea, [contenteditable]')) return;
+    const k = e.key;
+    if (k === ' ' && (visible || files)) { e.preventDefault(); if (files) toggle(); else RC.App.play(rec.id, { stay: true }); return; }
+    if (!visible) return;
+    if (k === 'ArrowRight' || k === 'l') { e.preventDefault(); e.shiftKey ? next() : skip(30); }
+    else if (k === 'ArrowLeft' || k === 'j') { e.preventDefault(); e.shiftKey ? prev() : skip(-15); }
+    else if (k === 'n') next();
+    else if (k === 'p') prev();
+    else if (k === 'b') addBookmark();
+    else if (k === 't') togglePanel('tracks');
+    else if (k === 'm') togglePanel('marks');
+    else if (k === 's') toggleShuffle();
+    else if (k === 'r') cycleRepeat();
+    else if (k === ']' || k === '[') {
+      const i = SPEEDS.indexOf(speed);
+      const j = Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? SPEEDS.indexOf(1) : i) + (k === ']' ? 1 : -1)));
+      setSpeed(SPEEDS[j]);
+      RC.toast('Speed ' + fmtSpeed(SPEEDS[j]), 1000);
+    } else if (k === 'ArrowUp' || k === 'ArrowDown') {
+      e.preventDefault();
+      audio.volume = Math.max(0, Math.min(1, audio.volume + (k === 'ArrowUp' ? 0.05 : -0.05)));
+      S.volume = audio.volume; S.save();
+      $('pl-volume').value = audio.volume;
+    } else if (k === 'Escape') {
+      if (RC.menu.isOpen()) return;
+      if (!panelEl.hidden) panelEl.hidden = true;
+      else RC.App.closePlayer();
+    }
+  }
+
+  function setVisible(v) {
+    visible = v;
+    view.hidden = !v;
+    if (v) { setSpin(); onPlayState(); }
+  }
+
+  // Stops playback and forgets the record, for when it is removed.
+  function eject(id) {
+    if (!rec || rec.id !== id) return;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+    rec = null; files = null; st = null;
+    mini.hidden = true;
+    document.body.classList.remove('has-mini');
+    if (S.lastRecord === id) { S.lastRecord = null; S.save(); }
+    RC.Library.setPlaying(null, false);
+  }
+
+  function current() { return rec ? rec.id : null; }
+  function hasFiles() { return !!files; }
+
+  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, reloadState, jumpTo, save };
+})();
