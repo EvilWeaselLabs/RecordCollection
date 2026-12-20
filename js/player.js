@@ -51,6 +51,7 @@ RC.Player = (function () {
       syncTime();
     });
     audio.addEventListener('timeupdate', onTime);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && isPlaying()) startBarLoop(); });
     audio.addEventListener('play', onPlayState);
     audio.addEventListener('pause', () => { clearEndTimer(); onPlayState(); save(); });
     audio.addEventListener('playing', () => { errorRun = 0; });
@@ -453,7 +454,7 @@ RC.Player = (function () {
     $('pl-track-sub').textContent = sub.join('  -  ');
     $('mini-track').textContent = t.title;
     paintChapter(true);
-    $('pl-scrub').max = Math.max(1, Math.round(t.duration || 1));
+    $('pl-scrub').max = t.duration || 1;
     if (!panelEl.hidden && panelTab === 'tracks') paintPanel();
   }
 
@@ -482,13 +483,29 @@ RC.Player = (function () {
   function showTimes(t) {
     const d = (isFinite(audio.duration) && files ? audio.duration : 0) || (track() && track().duration) || 0;
     const scrub = $('pl-scrub');
-    if (d) scrub.max = Math.max(1, Math.round(d));
-    if (!scrubbing) scrub.value = t;
-    scrub.style.setProperty('--fill', d ? (t / d * 100).toFixed(2) + '%' : '0%');
+    if (d) scrub.max = d;
     $('pl-elapsed').textContent = RC.time(t);
     $('pl-remaining').textContent = '-' + RC.time(Math.max(0, d - t) / (speed || 1));
-    $('mini-progress').style.width = d ? (t / d * 100).toFixed(2) + '%' : '0';
+    paintBar(t, d);
   }
+
+  function paintBar(t, d) {
+    const scrub = $('pl-scrub');
+    if (!scrubbing) scrub.value = t;
+    scrub.style.setProperty('--fill', d ? (t / d * 100).toFixed(3) + '%' : '0%');
+    $('mini-progress').style.width = d ? (t / d * 100).toFixed(3) + '%' : '0';
+  }
+
+  // Moves the progress bars every frame while playing, between the browser's time updates.
+  let barFrame = 0;
+  function barLoop() {
+    barFrame = 0;
+    if (!isPlaying() || document.hidden) return;
+    const d = isFinite(audio.duration) ? audio.duration : 0;
+    if (d) paintBar(audio.currentTime, d);
+    barFrame = requestAnimationFrame(barLoop);
+  }
+  function startBarLoop() { if (!barFrame) barFrame = requestAnimationFrame(barLoop); }
 
   function onPlayState() {
     const on = isPlaying();
@@ -499,6 +516,7 @@ RC.Player = (function () {
     mini.classList.toggle('playing', on);
     RC.Library.setPlaying(rec && rec.id, on);
     setArm();
+    if (on) startBarLoop();
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
   }
 
