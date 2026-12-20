@@ -9,8 +9,14 @@ RC.Files = (function () {
   const canPickFolder = 'showDirectoryPicker' in window;
   const canPickFiles = 'showOpenFilePicker' in window;
   const canLink = canPickFolder || canPickFiles;
-  const canFolder = canPickFolder || (!iOS && 'webkitdirectory' in document.createElement('input'));
-  const ACCEPT = RC.AUDIO_EXT.map(e => '.' + e).concat(RC.IMAGE_EXT.map(e => '.' + e));
+  // iOS version from the user agent; null for iPads that report a Mac.
+  const iosVersion = (m => m ? +m[1] + +m[2] / 100 : null)(/(?:iPhone|iPad|iPod).*? OS (\d+)_(\d+)/.exec(navigator.userAgent));
+  // iOS Safari picks folders from 18.4.
+  const canFolder = canPickFolder || ('webkitdirectory' in document.createElement('input') && (!iOS || iosVersion == null || iosVersion >= 18.04));
+  // On iOS, image or video types make the picker offer Photos and the camera instead of going to Files.
+  const ACCEPT = iOS
+    ? ['audio/*'].concat(RC.AUDIO_EXT.filter(e => e !== 'mp4' && e !== 'webm').map(e => '.' + e))
+    : RC.AUDIO_EXT.map(e => '.' + e).concat(RC.IMAGE_EXT.map(e => '.' + e), 'audio/*');
 
   class NeedFiles extends Error {
     constructor(msg) { super(msg || 'Files not available'); this.needFiles = true; }
@@ -29,7 +35,7 @@ RC.Files = (function () {
 
   function inputPick(opts) {
     return new Promise(resolve => {
-      const input = RC.h('input', { type: 'file', multiple: true, accept: opts.folder ? null : ACCEPT.join(',') + ',audio/*' });
+      const input = RC.h('input', { type: 'file', multiple: true, accept: opts.folder ? null : ACCEPT.join(',') });
       if (opts.folder) input.webkitdirectory = true;
       input.style.display = 'none';
       document.body.append(input);

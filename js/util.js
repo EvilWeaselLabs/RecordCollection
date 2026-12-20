@@ -1,7 +1,7 @@
 'use strict';
 window.RC = window.RC || {};
 
-RC.VERSION = '1.0';
+RC.VERSION = '1.1';
 
 // Small DOM builder: h('div', {class: 'x', onclick: fn}, child, 'text').
 RC.h = function (tag, props, ...kids) {

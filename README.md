@@ -60,7 +60,7 @@ Folder links need Chrome or Edge, and an http(s) address rather than a file open
 
 1. Put this folder on any static HTTPS host such as GitHub Pages. It contains only the app code, no audio and no personal data.
 2. Open the address in Safari, tap Share, then Add to Home Screen.
-3. Launch it from the Home Screen icon and tap + to add a record. Audio files must be downloaded to the iPhone (On My iPhone, or downloaded in iCloud Drive) to play offline.
+3. Launch it from the Home Screen icon and tap + to add a record. On iOS 18.4 and later you can pick a whole folder; on earlier versions, choose Add files and select all of the record's files. Audio files must be downloaded to the iPhone (On My iPhone, or downloaded in iCloud Drive) to play offline.
 
 ## Updates
 

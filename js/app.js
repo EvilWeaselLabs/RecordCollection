@@ -140,9 +140,8 @@ RC.App = (function () {
     RC.menu.open([
       RC.Files.canFolder && RC.menuItem('Add a folder', () => pick(RC.Files.pickFolder)),
       RC.menuItem(RC.Files.canFolder ? 'Add files as one record' : 'Add files', () => pick(RC.Files.pickFiles)),
-      h('div', { class: 'popover-info', text: RC.Files.canLink
-        ? 'A folder becomes one record. The files stay where they are; the collection only remembers where.'
-        : 'The files you pick become one record. They are not copied; the collection only remembers their names.' })
+      h('div', { class: 'popover-info', text: (RC.Files.canFolder ? 'A folder, or the files you pick together, becomes one record. ' : 'The files you pick together become one record. ') +
+        (RC.Files.canLink ? 'The files stay where they are; the collection only remembers where.' : 'They are not copied; the collection only remembers their names.') })
     ], anchor);
   }
 
