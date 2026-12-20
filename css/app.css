@@ -96,6 +96,12 @@ body.has-mini #library { padding-bottom: calc(var(--safe-b) + 110px); }
   background: linear-gradient(var(--bg) 75%, rgba(0, 0, 0, 0));
 }
 .lib-actions { display: flex; align-items: center; gap: 2px; margin-right: -8px; }
+#reconnect {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  max-width: 640px; margin: 0 auto 14px; padding: 10px 10px 10px 16px;
+  border: 1px solid var(--faint); border-radius: 14px; background: #0f0f0e;
+  font-size: 14px; color: var(--muted);
+}
 .edit-hint { display: none; margin: -2px 0 8px; text-align: center; font-size: 13px; color: var(--muted); }
 .editing .edit-hint { display: block; }
 

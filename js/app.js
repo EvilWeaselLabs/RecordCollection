@@ -44,7 +44,8 @@ RC.App = (function () {
 
     window.addEventListener('popstate', () => { if (playerOpen) closePlayer(true); });
 
-    try { await RC.Library.reload(); }
+    $('btn-reconnect').onclick = reconnectAll;
+    try { await RC.Library.reload(); paintReconnect(); }
     catch (err) { console.error(err); RC.toast('Could not open storage: ' + err.message, 8000); }
 
     if (S.lastRecord) {
@@ -67,6 +68,7 @@ RC.App = (function () {
     if (!opts.stay && RC.Player.current() === id && RC.Player.hasFiles() && !opts.fromStart) { showPlayer(); return; }
     const files = await getFiles(rec);
     if (!files) return;
+    paintReconnect();
     try { await RC.Player.open(rec, files, opts); }
     catch (err) { console.error(err); RC.toast('Could not play this record: ' + err.message, 5000); return; }
     if (!opts.stay) showPlayer();
@@ -99,7 +101,7 @@ RC.App = (function () {
       ? 'The browser needs your permission to read ' + (link.dir ? 'the folder "' + link.dir.name + '"' : 'this record\'s files') + ' again. If the files have moved, find them instead.'
       : RC.Files.canLink
         ? 'Pick the folder (or the files) this record was added from. Tracks are matched by name.'
-        : 'This browser cannot keep links to files after the app is closed, so pick the record\'s files again (they are matched by name). To skip this step, choose "Keep a copy on this device" from the record menu.';
+        : 'This browser forgets where files are when the app closes. Pick the folder that holds all your records to reconnect every one of them at once, or just this record\'s folder. Tracks are matched by name. To skip this step for a record, choose "Keep a copy on this device" from its menu.';
     return new Promise(resolve => {
       sheet({
         title: permission ? 'Allow access' : 'Find "' + rec.title + '"',
@@ -122,8 +124,31 @@ RC.App = (function () {
     try { r = await RC.Files.relink(rec); }
     catch (e) { RC.toast('Could not read those files: ' + e.message, 5000); return null; }
     if (!r) return null;
-    if (r.matched < r.total) { RC.toast('Found ' + r.matched + ' of ' + r.total + ' tracks. Pick the whole folder, or every file of the record.', 6000); return null; }
+    if (r.others) await RC.Library.reload();
+    paintReconnect();
+    if (r.matched < r.total) { RC.toast('Found ' + r.matched + ' of ' + r.total + ' tracks' + (r.others ? ' (and reconnected ' + r.others + ' other records)' : '') + '. Pick the folder holding this record.', 6000); return null; }
+    if (r.others) RC.toast('Also reconnected ' + r.others + ' other record' + (r.others > 1 ? 's' : ''), 3000);
     return RC.Files.resolve(rec, false);
+  }
+
+  // One folder pick reconnects every record found inside it.
+  async function reconnectAll() {
+    let r;
+    try { r = await RC.Files.reconnectAll(); }
+    catch (e) { RC.toast('Could not read that folder: ' + e.message, 5000); return; }
+    if (!r) return;
+    await RC.Library.reload();
+    paintReconnect();
+    RC.toast(r.connected ? 'Reconnected ' + r.connected + ' record' + (r.connected > 1 ? 's' : '') + (r.waiting ? '; ' + r.waiting + ' still not found' : '') : 'No records found in that folder', 4000);
+  }
+
+  // Shows the reconnect bar when this browser has forgotten where records' files are.
+  async function paintReconnect() {
+    const bar = $('reconnect');
+    if (RC.Files.canLink) { bar.hidden = true; return; }
+    const n = await RC.Files.waitingCount();
+    $('reconnect-text').textContent = n === 1 ? '1 record needs its files found again.' : n + ' records need their files found again.';
+    bar.hidden = n === 0;
   }
 
   async function findFiles(id) {
@@ -131,7 +156,7 @@ RC.App = (function () {
     if (!rec) return;
     RC.Files.forget(id);
     const files = await relinkThenResolve(rec);
-    if (files) { RC.toast('All ' + files.length + ' tracks found'); await RC.Library.reload(); }
+    if (files) { RC.toast('All ' + files.length + ' tracks found'); await RC.Library.reload(); paintReconnect(); }
   }
 
   // Adding records.
@@ -167,6 +192,7 @@ RC.App = (function () {
       }
     }
     await RC.Library.reload();
+    paintReconnect();
     const parts = [];
     if (added) parts.push('Added ' + added + ' record' + (added > 1 ? 's' : ''));
     if (skipped) parts.push(skipped + ' already in the collection');
@@ -341,6 +367,7 @@ RC.App = (function () {
       RC.toast('Could not copy: ' + err.message, 6000);
     }
     await RC.Library.reload();
+    paintReconnect();
   }
 
   async function dropCopy(id) {
@@ -348,6 +375,7 @@ RC.App = (function () {
     if (!rec || !confirm('Remove the copy of "' + rec.title + '" from this device?\n\nThe record stays in the collection and plays from your files.')) return;
     await RC.Files.dropCopy(rec);
     await RC.Library.reload();
+    paintReconnect();
     RC.toast('Copy removed');
   }
 
@@ -358,6 +386,7 @@ RC.App = (function () {
     RC.Files.forget(id);
     await RC.DB.removeRecord(id);
     await RC.Library.reload();
+    paintReconnect();
     RC.toast('Removed "' + rec.title + '"');
   }
 
@@ -463,6 +492,7 @@ RC.App = (function () {
     const el = RC.menu.open([
       RC.menuItem('Export all listening data', () => exportData()),
       RC.menuItem('Import all listening data', () => importDataFor(null)),
+      !RC.Files.canLink && RC.menuItem('Reconnect all records', reconnectAll),
       info
     ], $('btn-menu'));
     if (!el) return;

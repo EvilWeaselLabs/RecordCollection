@@ -184,23 +184,44 @@ RC.Files = (function () {
 
   async function linked(rec) { return !!(await RC.DB.get('links', rec.id)); }
 
-  // Matches picked files to a record's tracks by path, then by name and size, then by name.
-  async function relink(rec) {
-    const groups = canPickFolder ? await pickFolder() : await (canFolder ? pickFolder() : pickFiles());
-    if (!groups) return null;
-    const entries = groups.flatMap(g => g.entries).filter(e => RC.isAudio(e.path));
+  function pickAny() {
+    return canPickFolder ? pickFolder() : canFolder ? pickFolder() : pickFiles();
+  }
+
+  // Indexes picked audio by lower-case file name.
+  function indexEntries(groups) {
+    const byName = new Map();
+    for (const g of groups) {
+      for (const e of g.entries) {
+        if (!RC.isAudio(e.path)) continue;
+        const k = e.path.split('/').pop().toLowerCase();
+        if (!byName.has(k)) byName.set(k, []);
+        byName.get(k).push(Object.assign({ group: g }, e));
+      }
+    }
+    return byName;
+  }
+
+  // Finds each track by its path, by its path under the record's folder, then by name and size, then by a name only one file has.
+  function matchTracks(rec, byName) {
     const used = new Set();
-    const base = p => p.split('/').pop().toLowerCase();
-    const pick = test => { const e = entries.find(x => !used.has(x) && test(x)); if (e) used.add(e); return e; };
-    const found = rec.tracks.map(t =>
-      pick(e => e.path.toLowerCase() === t.path.toLowerCase()) ||
-      pick(e => base(e.path) === base(t.path) && e.file.size === t.size) ||
-      pick(e => base(e.path) === base(t.path)) || null);
-    const n = found.filter(Boolean).length;
-    if (n < rec.tracks.length) return { matched: n, total: rec.tracks.length };
+    const inFolder = rec.folder ? '/' + rec.folder.toLowerCase() + '/' : null;
+    return rec.tracks.map(t => {
+      const list = (byName.get(t.path.split('/').pop().toLowerCase()) || []).filter(e => !used.has(e));
+      const p = t.path.toLowerCase();
+      const e = list.find(x => x.path.toLowerCase() === p) ||
+        (inFolder && list.find(x => ('/' + x.path.toLowerCase()).endsWith(inFolder + p))) ||
+        list.find(x => x.file.size === t.size) ||
+        (list.length === 1 ? list[0] : null);
+      if (e) used.add(e);
+      return e || null;
+    });
+  }
+
+  async function applyMatch(rec, found) {
     session.set(rec.id, found.map(e => e.file));
-    const g = groups[0];
-    if (g.dir && found.every(e => e.handle)) {
+    const g = found[0].group;
+    if (g.dir && found.every(e => e.handle && e.group === g)) {
       const paths = found.map(e => e.path);
       if (paths.some((p, i) => p !== rec.tracks[i].path)) {
         rec.tracks.forEach((t, i) => { t.path = paths[i]; });
@@ -210,7 +231,47 @@ RC.Files = (function () {
     } else if (found.every(e => e.handle)) {
       await RC.DB.put('links', { id: rec.id, dir: null, files: found.map(e => e.handle) });
     }
-    return { matched: n, total: rec.tracks.length };
+  }
+
+  // Reconnects every record whose files are among the picked ones; with rec, reports that record's match.
+  async function matchAll(groups, rec) {
+    const byName = indexEntries(groups);
+    const all = await RC.DB.all('records');
+    let connected = 0, mine = null;
+    for (const r of all) {
+      const isMine = rec && r.id === rec.id;
+      if (!isMine && (session.has(r.id) || r.copied)) continue;
+      const found = matchTracks(isMine ? rec : r, byName);
+      const n = found.filter(Boolean).length;
+      if (isMine) mine = { matched: n, total: rec.tracks.length };
+      if (n === r.tracks.length && n) { await applyMatch(isMine ? rec : r, found); if (!isMine) connected++; }
+    }
+    return { mine, others: connected };
+  }
+
+  // Finds one record's files; any other records in the same pick are reconnected too.
+  async function relink(rec) {
+    const groups = await pickAny();
+    if (!groups) return null;
+    const r = await matchAll(groups, rec);
+    return { matched: r.mine.matched, total: r.mine.total, others: r.others };
+  }
+
+  // Reconnects as many records as possible from one pick, such as a whole music folder.
+  async function reconnectAll() {
+    const groups = await pickAny();
+    if (!groups) return null;
+    const r = await matchAll(groups, null);
+    let waiting = 0;
+    for (const x of await RC.DB.all('records')) if (!session.has(x.id) && !x.copied) waiting++;
+    return { connected: r.others, waiting };
+  }
+
+  // Records that cannot play without finding their files first.
+  async function waitingCount() {
+    let n = 0;
+    for (const r of await RC.DB.all('records')) if (!(await ready(r))) n++;
+    return n;
   }
 
   async function keepCopy(rec, onProgress) {
@@ -234,5 +295,5 @@ RC.Files = (function () {
 
   function forget(id) { session.delete(id); }
 
-  return { canLink, canFolder, iOS, pickFolder, pickFiles, fromDrop, remember, resolve, ready, linked, relink, keepCopy, dropCopy, forget, NeedFiles };
+  return { canLink, canFolder, iOS, pickFolder, pickFiles, fromDrop, remember, resolve, ready, linked, relink, reconnectAll, waitingCount, keepCopy, dropCopy, forget, NeedFiles };
 })();

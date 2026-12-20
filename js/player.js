@@ -22,6 +22,9 @@ RC.Player = (function () {
   let lastSave = 0;
   let lastPosState = 0;
   let errorRun = 0;
+  let loadSeq = 0;
+  let endedSeq = -1;
+  let endTimer = 0;
   let sleep = null;
   let fading = false;
   let panelTab = 'tracks';
@@ -48,10 +51,11 @@ RC.Player = (function () {
     });
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('play', onPlayState);
-    audio.addEventListener('pause', () => { onPlayState(); save(); });
+    audio.addEventListener('pause', () => { clearEndTimer(); onPlayState(); save(); });
     audio.addEventListener('playing', () => { errorRun = 0; });
     audio.addEventListener('ended', onEnded);
-    audio.addEventListener('ratechange', setSpin);
+    audio.addEventListener('seeking', clearEndTimer);
+    audio.addEventListener('ratechange', () => { clearEndTimer(); setSpin(); });
     audio.addEventListener('error', onError);
 
     $('pl-close').onclick = () => RC.App.closePlayer();
@@ -137,6 +141,8 @@ RC.Player = (function () {
   }
 
   async function load(i, time, autoplay) {
+    clearEndTimer();
+    loadSeq++;
     idx = i;
     lastChapter = -1;
     if (url) URL.revokeObjectURL(url);
@@ -223,9 +229,28 @@ RC.Player = (function () {
     return null;
   }
 
+  // iOS suspends a home-screen app as soon as its audio stops, so the next track starts just before this one ends.
+  function watchEnd() {
+    if (endTimer || audio.paused || !isFinite(audio.duration)) return;
+    if (nextIndex(false) == null && S.repeat !== 'one') return;
+    if (sleep && sleep.kind === 'track') return;
+    const left = (audio.duration - audio.currentTime) / (audio.playbackRate || 1);
+    if (left > 1.5) return;
+    const seq = loadSeq;
+    endTimer = setTimeout(() => { endTimer = 0; if (seq === loadSeq && !audio.paused) onEnded(); }, Math.max(0, left * 1000 - 150));
+  }
+
+  function clearEndTimer() {
+    clearTimeout(endTimer);
+    endTimer = 0;
+  }
+
   function onEnded() {
+    if (endedSeq === loadSeq && S.repeat !== 'one') return;
+    endedSeq = loadSeq;
+    clearEndTimer();
     if (sleep && sleep.kind === 'track') { setSleep(null); RC.toast('Sleep timer: stopped at the end of the track'); save(); return; }
-    if (S.repeat === 'one') { audio.currentTime = 0; play(); return; }
+    if (S.repeat === 'one') { endedSeq = -1; audio.currentTime = 0; play(); return; }
     const n = nextIndex(false);
     if (n != null) load(n, 0, true);
     else { save(); onPlayState(); }
@@ -430,6 +455,7 @@ RC.Player = (function () {
     paintChapter(false);
     checkSleep();
     setArm();
+    watchEnd();
     const now = Date.now();
     if (now - lastSave > 5000) save(true);
     if (now - lastPosState > 4000) { lastPosState = now; positionState(); }

@@ -40,7 +40,7 @@ Your audio files are not copied. The collection stores only the details: titles,
 How a record finds its files again depends on the browser:
 
 - Chrome and Edge on a laptop keep a link to the folder or files. After the app is reopened the browser may ask once for permission to read the folder again (choose "Allow on every visit" to stop it asking).
-- Safari (Mac and iPhone) and Firefox cannot keep links to files after the app closes. The first time a record is played after reopening, it asks for its files: pick the folder, or select all of its files in the Files app. Tracks are matched by name.
+- Safari (Mac and iPhone) and Firefox cannot keep links to files after the app closes; no web page can. After reopening, a bar on the home screen offers Reconnect: pick the folder that holds all your records (for example your Music folder) and every record inside it is found again in one go. Playing a record that is not connected asks the same way, and picking the top folder there reconnects the others too. Tracks are matched by folder and name, then by name and size. Keep your records in one top-level folder to make this a single tap per launch.
 - To skip that step for a record, choose "Keep a copy on this device" from its menu. That copies its audio into the app's own storage so it always plays offline; "Remove the copy on this device" frees the space again.
 
 Removing a record deletes only its details, listening data and any copy kept on the device. Each device (and each browser) has its own separate collection.
