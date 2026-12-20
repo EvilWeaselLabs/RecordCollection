@@ -7,7 +7,6 @@ RC.Player = (function () {
   const $ = id => document.getElementById(id);
   const SPEEDS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const SLEEPS = [5, 15, 30, 45, 60, 90];
-  const SPIN_SEC = 1.8;
 
   let audio, view, mini, panelEl;
   let rec = null;
@@ -57,7 +56,7 @@ RC.Player = (function () {
     audio.addEventListener('playing', () => { errorRun = 0; if (RC.Files.iOS) mediaSession(); });
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('seeking', clearEndTimer);
-    audio.addEventListener('ratechange', () => { clearEndTimer(); setSpin(); });
+    audio.addEventListener('ratechange', () => clearEndTimer());
     audio.addEventListener('error', onError);
 
     $('pl-close').onclick = () => RC.App.closePlayer();
@@ -422,13 +421,6 @@ RC.Player = (function () {
       el.style.backgroundImage = cover ? 'url("' + cover + '")' : '';
       el.style.setProperty('--hue', RC.Library.hue(rec));
     }
-    for (const id of ['pl-tape-art', 'mini-tape-art']) {
-      const el = $(id);
-      el.style.backgroundImage = cover ? 'url("' + cover + '")' : '';
-      el.style.setProperty('--hue', RC.Library.hue(rec));
-    }
-    $('pl-tape-title').textContent = rec.title;
-    $('pl-tape-side').textContent = rec.kind === 'mix' ? 'MIX' : 'A';
     $('pl-backdrop').style.backgroundImage = cover ? 'url("' + cover + '")' : '';
     $('pl-backdrop').style.setProperty('--hue', RC.Library.hue(rec));
     $('pl-speed').textContent = fmtSpeed(speed);
@@ -471,7 +463,6 @@ RC.Player = (function () {
     if (!scrubbing) syncTime();
     paintChapter(false);
     checkSleep();
-    setArm();
     watchEnd();
     const now = Date.now();
     if (now - lastSave > 5000) save(true);
@@ -515,24 +506,9 @@ RC.Player = (function () {
     view.classList.toggle('playing', on);
     mini.classList.toggle('playing', on);
     RC.Library.setPlaying(rec && rec.id, on);
-    setArm();
     if (on) startBarLoop();
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
   }
-
-  function setSpin() {
-    document.documentElement.style.setProperty('--spin', (SPIN_SEC / (audio.playbackRate || 1)).toFixed(2) + 's');
-  }
-
-  // The tone arm rests off the record when paused and moves inwards through each track.
-  function setArm() {
-    const d = audio.duration || 0;
-    const f = d ? Math.min(1, audio.currentTime / d) : 0;
-    $('pl-arm').style.setProperty('--arm', (isPlaying() ? 17 + f * 20 : 0) + 'deg');
-    $('pl-tape').firstElementChild.style.setProperty('--p', f.toFixed(3));
-  }
-
-  function lookChanged() { if (rec) paintRecord(); }
 
   // A mix's tracks changed: map gives each old track index its new one.
   function tracksChanged(mix, map) {
@@ -701,7 +677,7 @@ RC.Player = (function () {
   function setVisible(v) {
     visible = v;
     view.hidden = !v;
-    if (v) { setSpin(); onPlayState(); }
+    if (v) onPlayState();
   }
 
   // Stops playback and forgets the record, for when it is removed.
@@ -722,5 +698,5 @@ RC.Player = (function () {
   function current() { return rec ? rec.id : null; }
   function hasFiles() { return !!files; }
 
-  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, tracksChanged, lookChanged, reloadState, jumpTo, save };
+  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, tracksChanged, reloadState, jumpTo, save };
 })();

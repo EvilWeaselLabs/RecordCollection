@@ -19,8 +19,7 @@
 
 <section id="connect" hidden>
   <div class="connect-art" aria-hidden="true">
-    <div class="empty-disc disc look-records"><div class="disc-label"></div></div>
-    <div class="cassette look-tapes" style="--p:0.3"><div class="cs-label"><div class="cs-art gen-art"></div><div class="cs-strip"><span class="cs-title">Collection</span><span class="cs-side">A</span></div><div class="cs-window"><span class="cs-reel cs-left"><span class="cs-hub"></span></span><span class="cs-reel cs-right"><span class="cs-hub"></span></span></div></div><div class="cs-foot"></div></div>
+    <div class="empty-disc disc"><div class="disc-label"></div></div>
   </div>
   <p class="empty-title">Connect your collection</p>
   <p id="connect-text" class="empty-sub"></p>
@@ -50,8 +49,7 @@
 <div id="mini" hidden>
   <div id="mini-progress"></div>
   <button id="mini-open" class="mini-open" aria-label="Show the player">
-    <span class="mini-disc disc look-records" aria-hidden="true"><span id="mini-label" class="disc-label"></span></span>
-    <span class="mini-tape look-tapes" aria-hidden="true"><span id="mini-tape-art"></span><span class="mini-tape-window"></span></span>
+    <span class="mini-disc disc" aria-hidden="true"><span id="mini-label" class="disc-label"></span></span>
     <span class="mini-text"><span id="mini-track"></span><span id="mini-record"></span></span>
   </button>
   <button id="mini-play" class="icon-btn" data-icon="play" aria-label="Play"></button>
@@ -67,27 +65,9 @@
   </header>
   <div class="pl-main">
     <div class="pl-stage">
-      <div id="pl-tape" class="tapedeck look-tapes">
-        <div class="cassette">
-          <div class="cs-label">
-            <div id="pl-tape-art" class="cs-art gen-art"></div>
-            <div class="cs-strip"><span id="pl-tape-title" class="cs-title"></span><span id="pl-tape-side" class="cs-side">A</span></div>
-            <div class="cs-window"><span class="cs-reel cs-left"><span class="cs-hub"></span></span><span class="cs-reel cs-right"><span class="cs-hub"></span></span></div>
-          </div>
-          <div class="cs-foot"></div>
-        </div>
-      </div>
-      <div class="turntable look-records">
+      <div class="turntable">
         <div class="platter"></div>
         <div class="pl-disc disc"><div id="pl-label" class="disc-label"></div></div>
-        <div id="pl-arm" class="tonearm" aria-hidden="true">
-          <svg viewBox="0 0 60 300" preserveAspectRatio="xMidYMin meet">
-            <circle cx="30" cy="30" r="22" class="arm-base"/>
-            <circle cx="30" cy="30" r="9" class="arm-pivot"/>
-            <path d="M30 30 L30 220 L18 262" class="arm-rod"/>
-            <rect x="8" y="256" width="20" height="34" rx="3" transform="rotate(20 18 262)" class="arm-head"/>
-          </svg>
-        </div>
       </div>
     </div>
     <div class="pl-deck">

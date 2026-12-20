@@ -6,11 +6,10 @@ A small offline player for albums, EPs and audiobooks. Plain HTML, CSS and JavaS
 - Connect: every time the app opens it shows Connect your collection until the music folder is connected. Nothing is shown before that.
 - Refresh (top right) reads the folder again: new folders appear, changed ones are updated, and records whose folder has gone are hidden (their listening data is kept in case the folder comes back).
 - Mixes: records you put together from tracks anywhere in the collection, for example "SummerJamz". Make one from the "..." menu, then add to it with + next to any track in a record's track list, "Add to a mix" in a record's menu, or "Add tracks from files" in the mix's own menu. In a mix's track list, Edit moves and removes tracks. A mix is marked Mix on the home screen; Edit shows a delete button on mixes only. Mixes hold only where each track is, so they play from the collection and copy nothing.
-- Looks (grid button, top right): Records (sleeves, vinyl and a turntable) or Tapes (cassettes, cases, a shelf of cassette spines, a shoebox and a tape deck whose reels wind through the record).
-- Home screen views: sleeves (cases for tapes), spines on a shelf (thickness from playing time for records), and a crate (shoebox for tapes) to flip through one at a time. Sleeves and shelf come in Small, Medium and Large.
+- Home screen views (grid button, top right): sleeves with the vinyl peeking out (the default), spines on a shelf (thickness from playing time), and a crate to flip through one at a time. Sleeves and shelf come in Small, Medium and Large.
 - Drag to move records: mouse drag on a laptop, press and hold then drag on a phone.
 - Record menu: right-click a record, or press and hold without moving on a phone. Play or continue, play from the start, edit details (kept through a refresh), choose or restore the cover, add to a mix, and export, import or clear that record's listening data. Mixes also have Rename, Add tracks from files and Delete mix.
-- Tap a record to play it. On the turntable the label spins with the music (faster at higher speeds) and the tone arm moves in through each track; on the tape deck the reels turn and the tape winds across.
+- Tap a record to play it on the turntable.
 - Playback: play and pause, previous and next, back 15 seconds and forward 30, scrubbing, shuffle, repeat (record or track), speed from 0.5x to 3x with pitch kept, a sleep timer (minutes, end of chapter or end of track, with a short fade), and volume on a laptop. Lock screen, headphone and keyboard media keys work through the system's media controls.
 - Chapters: audiobooks with chapter marks (M4B and M4A chapter tracks, Nero chapters, MP3 ID3 CHAP frames, Vorbis CHAPTER tags) show their chapters under the track. Previous and next move by chapter inside such a file.
 - Bookmarks: per record, with an optional note. The list in the Tracks and Bookmarks panel jumps straight to each one.
@@ -76,15 +75,15 @@ With each change, bump `RC.VERSION` in `js/util.js` and `CACHE` in `sw.js`; devi
 | Path | Contents |
 | --- | --- |
 | `index.html` | Page structure |
-| `css/app.css` | Collection views, vinyl, turntable, cassettes, tape deck, panels |
+| `css/app.css` | Collection views, vinyl, turntable, panels |
 | `js/util.js` | Helpers, icons, settings, menus |
 | `js/db.js` | IndexedDB storage |
 | `js/tags.js` | Reads tags, cover art and chapters from audio files |
 | `js/files.js` | Connecting the music folder and finding tracks in it |
 | `js/scan.js` | Turns the folder into records and keeps them up to date |
 | `js/mixes.js` | Making and editing mixes |
-| `js/library.js` | Home screen views, looks and drag to reorder |
-| `js/player.js` | Playback, turntable and tape deck, mini player, bookmarks, sleep timer |
+| `js/library.js` | Home screen views and drag to reorder |
+| `js/player.js` | Playback, turntable view, mini player, bookmarks, sleep timer |
 | `js/app.js` | Start-up, connecting, refresh, covers, export and import |
 | `sw.js` | Offline cache for the app files |
 | `tools/make_icons.py` | Regenerates the PNG icons in `icons/` |

@@ -12,7 +12,6 @@ RC.App = (function () {
 
   async function start() {
     document.querySelectorAll('[data-icon]').forEach(b => b.insertAdjacentHTML('afterbegin', RC.icon(b.dataset.icon, b.dataset.size ? +b.dataset.size : undefined)));
-    document.body.dataset.look = S.look === 'tapes' ? 'tapes' : 'records';
     RC.Library.init();
     RC.Player.init();
 

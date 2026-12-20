@@ -1,12 +1,11 @@
 'use strict';
 
-// Home screen: records as sleeves, spines on a shelf, or a crate to flip through; in the Tapes look, as cassettes.
+// Home screen: records as sleeves, spines on a shelf, or a crate to flip through.
 // Tap to play, drag to move, long-press or right-click for the record menu.
 RC.Library = (function () {
   const h = RC.h;
   const S = RC.settings;
-  const MODES = [['sleeves', 'Sleeves', 'Cases'], ['shelf', 'Spines on a shelf', 'Spines on a shelf'], ['crate', 'Crate, one at a time', 'Shoebox, one at a time']];
-  const LOOKS = [['records', 'Records'], ['tapes', 'Tapes']];
+  const MODES = [['sleeves', 'Sleeves'], ['shelf', 'Spines on a shelf'], ['crate', 'Crate, one at a time']];
   const SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']];
   const LONG_PRESS_MS = 380;
 
@@ -110,7 +109,6 @@ RC.Library = (function () {
     playing = isPlaying;
     gridEl.querySelectorAll('.rec').forEach(n => {
       n.classList.toggle('on-deck', n.dataset.id === id);
-      n.classList.toggle('spinning', n.dataset.id === id && isPlaying);
     });
   }
 
@@ -127,8 +125,6 @@ RC.Library = (function () {
     const p = progress(r);
     const bar = n.querySelector('.progress');
     if (bar) bar.style[n.classList.contains('spine') ? 'height' : 'width'] = (p * 100).toFixed(1) + '%';
-    const cs = n.querySelector('.cassette');
-    if (cs) cs.style.setProperty('--p', p.toFixed(3));
     const pct = n.querySelector('.pct');
     if (pct) pct.textContent = progressText(r);
   }
@@ -139,15 +135,12 @@ RC.Library = (function () {
   function size() { return S.libSize in { s: 1, m: 1, l: 1 } ? S.libSize : 'm'; }
   function phone() { return window.innerWidth < 600; }
   function width() { return gridEl.clientWidth || window.innerWidth; }
-  function look() { return S.look === 'tapes' ? 'tapes' : 'records'; }
-  function tapes() { return look() === 'tapes'; }
-  function currentKey() { return look() + '|' + mode() + '|' + size() + '|' + (mode() === 'shelf' ? width() : ''); }
+  function currentKey() { return mode() + '|' + size() + '|' + (mode() === 'shelf' ? width() : ''); }
   function hue(r) { return parseInt(RC.hash(r.title + r.artist), 16) % 360; }
 
   function render() {
     const m = mode();
     libEl.dataset.view = m;
-    document.body.dataset.look = look();
     gridEl.className = 'view-' + m + ' size-' + size() + (S.libText ? ' show-text' : '');
     layoutKey = currentKey();
     const kids = m === 'shelf' ? shelfRows() : records.map(r => node(r, m));
@@ -161,7 +154,6 @@ RC.Library = (function () {
   }
 
   function spineWidth(r) {
-    if (tapes()) return Math.round({ s: 16, m: 21, l: 28 }[size()] * (phone() ? 0.85 : 1));
     const base = { s: 0.7, m: 1, l: 1.4 }[size()] * (phone() ? 0.8 : 1);
     const mins = (r.duration || 0) / 60;
     return Math.round(base * Math.max(14, Math.min(40, 12 + Math.sqrt(mins) * 2.2)));
@@ -182,7 +174,7 @@ RC.Library = (function () {
   }
 
   function node(r, m) {
-    const key = look() + m + '|' + r.id;
+    const key = m + '|' + r.id;
     let n = nodes.get(key);
     if (!n) { n = build(r, m); nodes.set(key, n); }
     else refresh(n, r);
@@ -236,23 +228,10 @@ RC.Library = (function () {
     });
   }
 
-  // A cassette; --p is how far through the record playback is, which winds the tape from one reel to the other.
-  function cassetteEl(r, p) {
-    const url = coverUrls.get(r.id);
-    return h('div', { class: 'cassette', style: '--hue:' + hue(r) + ';--p:' + (p || 0).toFixed(3), 'aria-hidden': 'true' },
-      h('div', { class: 'cs-label' },
-        url ? h('img', { class: 'cs-art', src: url, alt: '', draggable: 'false', loading: 'lazy' }) : h('div', { class: 'cs-art gen-art' }),
-        h('div', { class: 'cs-strip' }, h('span', { class: 'cs-title rec-title', text: r.title }), h('span', { class: 'cs-side', text: r.kind === 'mix' ? 'MIX' : 'A' })),
-        h('div', { class: 'cs-window' },
-          h('span', { class: 'cs-reel cs-left' }, h('span', { class: 'cs-hub' })),
-          h('span', { class: 'cs-reel cs-right' }, h('span', { class: 'cs-hub' })))),
-      h('div', { class: 'cs-foot' }));
-  }
-
   function build(r, m) {
     if (m === 'shelf') {
       const url = coverUrls.get(r.id);
-      return h('div', { class: 'rec spine' + (tapes() ? ' tape-spine' : '') + (r.kind === 'mix' ? ' is-mix' : ''), 'data-id': r.id, tabindex: '0', title: r.title + (r.artist ? ' - ' + r.artist : ''), style: '--w:' + spineWidth(r) + 'px;--hue:' + hue(r) },
+      return h('div', { class: 'rec spine' + (r.kind === 'mix' ? ' is-mix' : ''), 'data-id': r.id, tabindex: '0', title: r.title + (r.artist ? ' - ' + r.artist : ''), style: '--w:' + spineWidth(r) + 'px;--hue:' + hue(r) },
         h('div', { class: 'spine-body' },
           url ? h('img', { class: 'spine-art', src: url, alt: '', draggable: 'false' }) : h('div', { class: 'spine-art gen-art' }),
           h('span', { class: 'spine-title rec-title', text: r.title }),
@@ -266,11 +245,6 @@ RC.Library = (function () {
         h('span', { class: 'rec-artist', text: r.kind === 'mix' ? 'Mix' + (r.artist ? ' - ' + r.artist : '') : r.artist || '' }),
         h('span', { class: 'pct', text: progressText(r) })));
     const cls = 'rec ' + (m === 'crate' ? 'slide' : 'tile') + (r.kind === 'mix' ? ' is-mix' : '');
-    if (tapes()) {
-      return h('div', { class: cls, 'data-id': r.id, tabindex: '0', 'aria-label': r.title },
-        h('div', { class: 'tapebox' }, cassetteEl(r, progress(r)), removeBtn(r)),
-        meta);
-    }
     return h('div', { class: cls, 'data-id': r.id, tabindex: '0', 'aria-label': r.title },
       h('div', { class: 'record' },
         discEl(r),
@@ -304,11 +278,8 @@ RC.Library = (function () {
     if (!el) return;
     const fill = () => {
       RC.fill(el,
-        h('div', { class: 'popover-title', text: 'Look' }),
-        LOOKS.map(([id, label]) => h('button', { class: look() === id ? 'on' : '', text: label, onclick: () => { S.look = id; S.save(); render(); RC.Player.lookChanged(); fill(); } })),
-        h('div', { class: 'popover-sep' }),
         h('div', { class: 'popover-title', text: 'View' }),
-        MODES.map(([id, label, tapeLabel]) => h('button', { class: mode() === id ? 'on' : '', text: tapes() ? tapeLabel : label, onclick: () => { S.libView = id; S.save(); render(); fill(); } })),
+        MODES.map(([id, label]) => h('button', { class: mode() === id ? 'on' : '', text: label, onclick: () => { S.libView = id; S.save(); render(); fill(); } })),
         mode() !== 'crate' && [h('div', { class: 'popover-sep' }), h('div', { class: 'popover-title', text: 'Size' }),
           SIZES.map(([id, label]) => h('button', { class: size() === id ? 'on' : '', text: label, onclick: () => { S.libSize = id; S.save(); render(); fill(); } }))],
         mode() !== 'shelf' && [h('div', { class: 'popover-sep' }),

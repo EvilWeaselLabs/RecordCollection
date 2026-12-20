@@ -11,7 +11,6 @@
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
-  --spin: 1.8s;
   color-scheme: dark;
 }
 
@@ -72,15 +71,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: linear-gradient(160deg, hsl(var(--hue, 30) 45% 42%), hsl(var(--hue, 30) 50% 22%)) center / cover;
   background-size: cover; background-position: center;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
-  animation: rc-spin var(--spin) linear infinite;
-  animation-play-state: paused;
 }
 .disc-label::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: 7%; height: 7%; min-width: 3px; min-height: 3px;
   transform: translate(-50%, -50%); border-radius: 50%; background: #050505; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
 }
-.spinning .disc-label, #player.playing .disc-label, #mini.playing .disc-label { animation-play-state: running; }
-@media (prefers-reduced-motion: reduce) { .disc-label { animation: none; } }
 
 /* Library */
 
@@ -333,21 +328,6 @@ body.listening #mini { display: none; }
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 .pl-disc { position: absolute; inset: 0; }
-.tonearm {
-  --arm: 0deg;
-  position: absolute; z-index: 3; pointer-events: none;
-  top: -9%; right: -15%; width: 14%; height: 74%;
-  transform-origin: 50% 10%;
-  transform: rotate(var(--arm));
-  transition: transform 1.2s cubic-bezier(0.3, 0.7, 0.3, 1);
-  filter: drop-shadow(4px 8px 6px rgba(0, 0, 0, 0.6));
-}
-.tonearm svg { width: 100%; height: 100%; overflow: visible; }
-.arm-base { fill: #2c2b28; stroke: rgba(255, 255, 255, 0.1); }
-.arm-pivot { fill: #8a857b; }
-.arm-rod { fill: none; stroke: #cfc9bc; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
-.arm-head { fill: #3a3834; stroke: rgba(255, 255, 255, 0.18); }
-@media (max-width: 599px) { .tonearm { right: -8%; } }
 
 .pl-deck { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 16px; }
 .pl-info { text-align: center; min-width: 0; }
@@ -501,109 +481,10 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 body.has-mini:not(.listening) #toast { bottom: calc(var(--safe-b) + 96px); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-@keyframes rc-spin { to { transform: rotate(360deg); } }
 @keyframes rc-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rc-slide { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rc-rise { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
 #mini { animation-name: rc-fade; }
-
-/* Looks: Records (vinyl and turntable) or Tapes (cassettes and a tape deck) */
-body[data-look="tapes"] .look-records { display: none !important; }
-body:not([data-look="tapes"]) .look-tapes { display: none !important; }
-
-/* Cassette; --p from 0 to 1 winds the tape from the left reel to the right. */
-.cassette {
-  --p: 0;
-  position: relative; width: 100%; aspect-ratio: 100 / 63; container-type: inline-size;
-  border-radius: 3.5cqw;
-  background: linear-gradient(180deg, #2c2b28, #1a1917 70%, #151412);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-.cs-label {
-  position: absolute; left: 6cqw; right: 6cqw; top: 5cqw; height: 44cqw;
-  border-radius: 2cqw; overflow: hidden; background: #e9e3d6;
-}
-.cs-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-.cs-art.gen-art, #pl-tape-art, #mini-tape-art { background: linear-gradient(160deg, hsl(var(--hue, 30) 40% 38%), hsl(var(--hue, 30) 45% 16%)) center / cover; }
-#pl-tape-art, #mini-tape-art { background-size: cover; background-position: center; }
-.cs-strip {
-  position: absolute; left: 0; right: 0; top: 0; height: 11cqw; z-index: 1;
-  display: flex; align-items: center; gap: 2cqw; padding: 0 3cqw;
-  background: rgba(241, 236, 225, 0.94); color: #1d1c1a;
-}
-.cs-title {
-  flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font: 6cqw/1.1 "Marker Felt", "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
-}
-.cs-side { flex: none; font: 700 3.6cqw/1 var(--ui-font); border: 0.4cqw solid currentColor; border-radius: 1cqw; padding: 0.6cqw 1.2cqw; }
-.cs-window {
-  position: absolute; left: 50%; bottom: 4.5cqw; z-index: 1; transform: translateX(-50%);
-  width: 60cqw; height: 19cqw; padding: 0 2.5cqw; border-radius: 9.5cqw;
-  display: flex; align-items: center; justify-content: space-between;
-  background: rgba(14, 13, 12, 0.9);
-  box-shadow: 0 0 0 0.7cqw rgba(241, 236, 225, 0.55), inset 0 0 1.5cqw rgba(0, 0, 0, 0.8);
-}
-.cs-reel {
-  --wind: 50%;
-  position: relative; flex: none; width: 16cqw; height: 16cqw; border-radius: 50%;
-  background: radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 0 44%, #4a3426 46%, #2e2019 calc(var(--wind) - 2%), rgba(0, 0, 0, 0) var(--wind));
-}
-.cs-left { --wind: calc(50% + 50% * (1 - var(--p))); }
-.cs-right { --wind: calc(50% + 50% * var(--p)); }
-.cs-hub {
-  position: absolute; inset: 27%; border-radius: 50%;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47' fill='%23e3ddd0'/%3E%3Ccircle cx='50' cy='50' r='31' fill='%23141312'/%3E%3Cg fill='%23e3ddd0'%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(0 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(60 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(120 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(180 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(240 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(300 50 50)'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
-  will-change: transform;
-  animation: rc-spin calc(var(--spin) * 1.2) linear infinite reverse;
-  animation-play-state: paused;
-}
-.spinning .cs-hub, #player.playing .cs-hub { animation-play-state: running; }
-@media (prefers-reduced-motion: reduce) { .cs-hub { animation: none; } }
-.cs-foot {
-  position: absolute; left: 19cqw; right: 19cqw; bottom: 0; height: 12cqw;
-  clip-path: polygon(7% 0, 93% 0, 100% 100%, 0 100%);
-  background:
-    radial-gradient(circle at 22% 55%, #0b0b0a 0 1.6cqw, rgba(0, 0, 0, 0) 1.8cqw),
-    radial-gradient(circle at 78% 55%, #0b0b0a 0 1.6cqw, rgba(0, 0, 0, 0) 1.8cqw),
-    linear-gradient(180deg, #34322e, #22211e);
-}
-
-/* Cases */
-body[data-look="tapes"] .view-sleeves { padding-right: 0; --tile: 190px; }
-body[data-look="tapes"] .view-sleeves.size-s { --tile: 130px; }
-body[data-look="tapes"] .view-sleeves.size-l { --tile: 280px; }
-@media (max-width: 599px) {
-  body[data-look="tapes"] .view-sleeves { --tile: 150px; }
-  body[data-look="tapes"] .view-sleeves.size-s { --tile: 104px; }
-  body[data-look="tapes"] .view-sleeves.size-l { --tile: 300px; }
-}
-.tapebox { position: relative; transition: transform 0.25s ease; }
-.tile:hover .tapebox, .tile.on-deck .tapebox { transform: translateY(-4px) rotate(-1.5deg); }
-.slide .tapebox { width: calc(var(--slide-w) * 1.15); }
-.slide.current .tapebox { transform: rotate(-2deg); }
-body[data-look="tapes"] .view-crate { --slide-w: min(66vw, 50vh, 460px); }
-
-/* Tape spines: cassette cases standing on the shelf are shorter than records. */
-.tape-spine { height: calc(var(--spine-h) * 0.5); }
-.tape-spine .spine-body { border-radius: 2px; padding: 6px 0 5px; }
-.tape-spine .spine-body::after { background: linear-gradient(90deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04) 18%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.45)); }
-.tape-spine .spine-title { font: 400 clamp(9px, calc(var(--w) * 0.5), 14px)/1 "Marker Felt", "Bradley Hand", "Segoe Print", cursive; max-height: 92%; }
-.tape-spine .spine-artist { display: none; }
-
-/* Tape deck */
-.tapedeck {
-  width: min(86vw, 58vh, 500px); padding: 5% 5% 7%;
-  border-radius: 20px;
-  background: linear-gradient(180deg, #1e1d1b, #111110);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 2px 0 rgba(255, 255, 255, 0.06);
-}
-@media (min-width: 900px) and (min-aspect-ratio: 4/3) { .tapedeck { width: min(44vw, 70vh, 620px); } }
-@media (max-height: 560px) and (orientation: landscape) { .tapedeck { width: min(44vw, 80vh); } }
-
-/* Mini player cassette */
-.mini-tape { position: relative; width: 56px; height: 36px; flex: none; border-radius: 5px; background: linear-gradient(#2c2b28, #191816); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
-#mini-tape-art { position: absolute; left: 4px; right: 4px; top: 3px; height: 21px; border-radius: 2px; }
-.mini-tape-window { position: absolute; left: 50%; bottom: 7px; width: 28px; height: 8px; margin-left: -14px; border-radius: 4px; background: #0e0d0c; box-shadow: 0 0 0 1px rgba(241, 236, 225, 0.5); }
 
 /* Connect */
 #connect {
@@ -613,7 +494,6 @@ body[data-look="tapes"] .view-crate { --slide-w: min(66vw, 50vh, 460px); }
 }
 .connect-art { margin-bottom: 26px; }
 .connect-art .empty-disc { margin: 0 auto; }
-.connect-art .cassette { width: 200px; }
 #connect .empty-sub { margin-bottom: 22px; }
 #btn-connect-other { margin-top: 8px; color: var(--muted); }
 .connect-busy { color: var(--muted); font-size: 14px; }
