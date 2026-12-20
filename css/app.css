@@ -552,9 +552,8 @@ body:not([data-look="tapes"]) .look-tapes { display: none !important; }
 .cs-right { --wind: calc(50% + 50% * var(--p)); }
 .cs-hub {
   position: absolute; inset: 27%; border-radius: 50%;
-  background:
-    radial-gradient(circle, #141312 0 30%, rgba(0, 0, 0, 0) 31%),
-    repeating-conic-gradient(#e6e1d6 0 18deg, #bdb6a8 18deg 30deg, rgba(0, 0, 0, 0) 30deg 60deg);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47' fill='%23e3ddd0'/%3E%3Ccircle cx='50' cy='50' r='31' fill='%23141312'/%3E%3Cg fill='%23e3ddd0'%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(0 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(60 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(120 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(180 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(240 50 50)'/%3E%3Crect x='45' y='16' width='10' height='13' rx='2' transform='rotate(300 50 50)'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  will-change: transform;
   animation: rc-spin calc(var(--spin) * 1.2) linear infinite reverse;
   animation-play-state: paused;
 }
