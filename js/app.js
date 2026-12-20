@@ -62,6 +62,7 @@ RC.App = (function () {
           ? 'Choose the folder that holds your music. Each album folder becomes a record, and the folder is remembered on this device. Nothing is copied.'
           : 'Choose the folder that holds your music. Each album folder becomes a record. Nothing is copied; this browser forgets the folder when the app closes, so it is chosen again each time.';
     $('btn-connect').disabled = !RC.Files.canFolder;
+    $('connect-version').textContent = 'v' + RC.VERSION;
   }
 
   // Reads the collection folder and brings the records up to date.
