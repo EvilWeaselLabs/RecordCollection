@@ -1,7 +1,7 @@
 'use strict';
 window.RC = window.RC || {};
 
-RC.VERSION = '2.6';
+RC.VERSION = '2.7';
 
 // Small DOM builder: h('div', {class: 'x', onclick: fn}, child, 'text').
 RC.h = function (tag, props, ...kids) {
@@ -127,7 +127,7 @@ RC.natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }
 
 RC.settings = (function () {
   const KEY = 'recordcollection.settings';
-  const defaults = { spin: true, libView: 'sleeves', libSize: 'm', libText: true, volume: 1, shuffle: false, repeat: 'off', lastRecord: null };
+  const defaults = { spinRecord: false, libView: 'sleeves', libSize: 'm', libText: true, volume: 1, shuffle: false, repeat: 'off', lastRecord: null };
   let s;
   try { s = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}')); }
   catch (e) { s = Object.assign({}, defaults); }

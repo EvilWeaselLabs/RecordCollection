@@ -275,7 +275,7 @@ RC.Library = (function () {
 
   // Menus.
 
-  function applySpin() { document.body.classList.toggle('no-spin', !S.spin); }
+  function applySpin() { document.body.classList.toggle('no-spin', !S.spinRecord); }
 
   function openViewMenu(anchor) {
     const el = RC.menu.open([], anchor);
@@ -289,7 +289,7 @@ RC.Library = (function () {
         mode() !== 'shelf' && [h('div', { class: 'popover-sep' }),
           h('button', { class: S.libText ? 'on' : '', text: 'Show titles', onclick: () => { S.libText = !S.libText; S.save(); render(); fill(); } })],
         h('div', { class: 'popover-sep' }),
-        h('button', { class: S.spin ? 'on' : '', text: 'Spin while playing', onclick: () => { S.spin = !S.spin; S.save(); applySpin(); fill(); } })
+        h('button', { class: S.spinRecord ? 'on' : '', text: 'Spin while playing', onclick: () => { S.spinRecord = !S.spinRecord; S.save(); applySpin(); fill(); } })
       );
     };
     fill();

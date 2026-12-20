@@ -9,7 +9,7 @@ A small offline player for albums, EPs and audiobooks. Plain HTML, CSS and JavaS
 - Home screen views (grid button, top right): sleeves with the vinyl peeking out (the default), spines on a shelf (thickness from playing time), and a crate to flip through one at a time. Sleeves and shelf come in Small, Medium and Large.
 - Drag to move records: mouse drag on a laptop, press and hold then drag on a phone.
 - Record menu: right-click a record, or press and hold without moving on a phone. Play or continue, play from the start, edit details (kept through a refresh), choose or restore the cover, add to a mix, and export, import or clear that record's listening data. Mixes also have Rename, Add tracks from files and Delete mix.
-- Tap a record to play it on the turntable. The label spins with the music (faster at higher speeds); turn this off with Spin while playing in the grid button's menu.
+- Tap a record to play it on the turntable. Spin while playing, in the grid button's menu, turns the label with the music (faster at higher speeds); it is off to start with.
 - Playback: play and pause, previous and next, back 15 seconds and forward 30, scrubbing, shuffle, repeat (record or track), speed from 0.5x to 3x with pitch kept, a sleep timer (minutes, end of chapter or end of track, with a short fade), and volume on a laptop. Lock screen, headphone and keyboard media keys work through the system's media controls.
 - Chapters: audiobooks with chapter marks (M4B and M4A chapter tracks, Nero chapters, MP3 ID3 CHAP frames, Vorbis CHAPTER tags) show their chapters under the track. Previous and next move by chapter inside such a file.
 - Bookmarks: per record, with an optional note. The list in the Tracks and Bookmarks panel jumps straight to each one.
