@@ -8,6 +8,7 @@ RC.Library = (function () {
   const MODES = [['sleeves', 'Sleeves'], ['shelf', 'Spines on a shelf'], ['crate', 'Crate, one at a time']];
   const SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']];
   const LONG_PRESS_MS = 380;
+  const ROW_VIEWS = { sleeves: 1, shelf: 1 };
 
   let libEl, gridEl, emptyEl, backdropEl;
   let records = [];
@@ -21,6 +22,8 @@ RC.Library = (function () {
   let ghost = null;
   let suppressClickUntil = 0;
   let lastSwapAt = 0;
+  let scrollRaf = 0;
+  let lastArrange = null;
   let slideRaf = 0;
   let layoutKey = '';
   let playingId = null;
@@ -134,7 +137,7 @@ RC.Library = (function () {
   function size() { return S.libSize in { s: 1, m: 1, l: 1 } ? S.libSize : 'm'; }
   function phone() { return window.innerWidth < 600; }
   function width() { return gridEl.clientWidth || window.innerWidth; }
-  function currentKey() { return mode() + '|' + size() + '|' + (mode() === 'shelf' ? width() : ''); }
+  function currentKey() { return mode() + '|' + size() + '|' + (isRows() ? width() : '') + '|' + S.libText; }
   function hue(r) { return parseInt(RC.hash(r.title + r.artist), 16) % 360; }
 
   function render() {
@@ -142,7 +145,7 @@ RC.Library = (function () {
     libEl.dataset.view = m;
     gridEl.className = 'view-' + m + ' size-' + size() + (S.libText ? ' show-text' : '');
     layoutKey = currentKey();
-    const kids = m === 'shelf' ? shelfRows() : records.map(r => node(r, m));
+    const kids = isRows() ? renderRows() : records.map(r => node(r, m));
     gridEl.replaceChildren(...kids);
     emptyEl.hidden = records.length > 0;
     const live = new Set(records.map(r => r.id));
@@ -158,18 +161,88 @@ RC.Library = (function () {
     return Math.round(base * Math.max(14, Math.min(40, 12 + Math.sqrt(mins) * 2.2)));
   }
 
-  function shelfRows() {
-    const w = width() - 12, gap = 2;
-    const rows = [];
-    let row = [], used = 0;
-    for (const r of records) {
-      const sw = spineWidth(r);
-      if (row.length && used + sw > w) { rows.push(row); row = []; used = 0; }
-      row.push(node(r, 'shelf'));
-      used += sw + gap;
+  // Sleeves and shelf: each record keeps its own row and spot per view, stored in record.place.
+
+  function isRows() { return mode() in ROW_VIEWS; }
+
+  // Spots per row, spots a record takes up, the width of one spot and the row's column template.
+  function grid() {
+    const cs = getComputedStyle(gridEl);
+    if (mode() === 'shelf') {
+      const unit = 4;
+      const cols = Math.max(1, Math.floor((width() - 12) / unit));
+      return { cols, unit, span: r => Math.min(cols, Math.ceil((spineWidth(r) + 2) / unit)), pitch: unit, pad: 6, template: 'repeat(' + cols + ', ' + unit + 'px)' };
     }
-    if (row.length) rows.push(row);
-    return rows.map(kids => h('div', { class: 'shelf' }, kids));
+    const tile = parseFloat(cs.getPropertyValue('--tile')) || 160;
+    const gx = parseFloat(cs.getPropertyValue('--gx')) || 30;
+    const inner = width() - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const cols = Math.max(1, Math.floor((inner + gx) / (tile + gx)));
+    const cell = (inner - gx * (cols - 1)) / cols;
+    return { cols, span: () => 1, pitch: cell + gx, pad: 0, template: 'repeat(' + cols + ', minmax(0, 1fr))', rowH: Math.round(cell) + (S.libText ? 46 : 0) };
+  }
+
+  // Works out where every record sits; a record being dragged gets its target spot first, and a record in that spot swaps with it.
+  function arrange(g, drag) {
+    const m = mode();
+    const key = (r, c) => r * 100000 + c;
+    const used = new Set();
+    const fits = (r, c, n) => {
+      if (c < 0 || c + n > g.cols) return false;
+      for (let k = 0; k < n; k++) if (used.has(key(r, c + k))) return false;
+      return true;
+    };
+    const out = new Map();
+    const place = (rec, r, c) => {
+      const n = g.span(rec);
+      c = Math.max(0, Math.min(c, g.cols - n));
+      while (!fits(r, c, n)) { if (++c + n > g.cols) { r++; c = 0; } }
+      for (let k = 0; k < n; k++) used.add(key(r, c + k));
+      out.set(rec.id, { r, c, n });
+    };
+    const saved = [], unsaved = [];
+    let dragged = null;
+    records.forEach((rec, i) => {
+      if (drag && rec.id === drag.id) dragged = rec;
+      else if (rec.place && rec.place[m]) saved.push({ rec, p: rec.place[m].slice(), i });
+      else unsaved.push(rec);
+    });
+    if (dragged) {
+      place(dragged, drag.r, drag.c);
+      const t = out.get(dragged.id);
+      const from = dragged.place && dragged.place[m];
+      if (from && m === 'sleeves') {
+        for (const x of saved) if (x.p[0] === t.r && x.p[1] === t.c) x.p = [from[0], from[1]];
+      }
+    }
+    saved.sort((x, y) => x.p[0] - y.p[0] || x.p[1] - y.p[1] || x.i - y.i);
+    for (const { rec, p } of saved) place(rec, p[0], p[1]);
+    let er = 0, ec = 0;
+    for (const v of out.values()) if (v.r > er || (v.r === er && v.c + v.n > ec)) { er = v.r; ec = v.c + v.n; }
+    for (const rec of unsaved) { place(rec, er, ec); const v = out.get(rec.id); er = v.r; ec = v.c + v.n; }
+    return out;
+  }
+
+  function renderRows() {
+    const m = mode();
+    const g = grid();
+    const drag = press && press.started ? press.target : null;
+    const pos = arrange(g, drag);
+    // While dragging, one spare row sits below the last row that holds another record.
+    let rows = 0;
+    for (const [id, v] of pos) if (!drag || id !== drag.id) rows = Math.max(rows, v.r + 1);
+    if (press && press.started) rows++;
+    for (const v of pos.values()) rows = Math.max(rows, v.r + 1);
+    const style = 'grid-template-columns:' + g.template + (g.rowH ? ';min-height:' + g.rowH + 'px' : '');
+    const out = Array.from({ length: Math.max(1, rows) }, () => h('div', { class: m === 'shelf' ? 'shelf' : 'row', style }));
+    for (const rec of records) {
+      const v = pos.get(rec.id);
+      const n = node(rec, m);
+      n.style.gridColumn = (v.c + 1) + ' / span ' + v.n;
+      n.style.gridRow = '1';
+      out[v.r].append(n);
+    }
+    lastArrange = { g, pos };
+    return out;
   }
 
   function node(r, m) {
@@ -401,6 +474,14 @@ RC.Library = (function () {
     const r = press.node.getBoundingClientRect();
     press.dx = press.x - r.left;
     press.dy = press.y - r.top;
+    // The arrangement on screen is the starting point for the move.
+    if (isRows() && lastArrange) {
+      const m = mode();
+      for (const rec of records) {
+        const v = lastArrange.pos.get(rec.id);
+        if (v) rec.place = Object.assign({}, rec.place, { [m]: [v.r, v.c] });
+      }
+    }
     ghost = press.node.cloneNode(true);
     ghost.classList.add('drag-ghost');
     ghost.style.width = r.width + 'px';
@@ -408,11 +489,13 @@ RC.Library = (function () {
     document.body.append(ghost);
     press.node.classList.add('drag-src');
     document.body.classList.add('dragging');
+    scrollRaf = requestAnimationFrame(autoScroll);
     moveDrag();
   }
 
   function moveDrag() {
     ghost.style.transform = 'translate(' + (press.cx - press.dx) + 'px,' + (press.cy - press.dy) + 'px)';
+    if (isRows()) { moveDragRows(); return; }
     const now = Date.now();
     if (now - lastSwapAt < 90) return;
     const el = document.elementFromPoint(press.cx, press.cy);
@@ -430,12 +513,55 @@ RC.Library = (function () {
     press.node.classList.add('drag-src');
   }
 
+  // Picks the row and spot under the pointer and redraws when it changes.
+  function moveDragRows() {
+    const g = lastArrange.g;
+    const rows = Array.from(gridEl.children);
+    if (!rows.length) return;
+    let r = 0, best = Infinity;
+    rows.forEach((row, i) => {
+      const q = row.getBoundingClientRect();
+      const d = press.cy < q.top - 10 ? q.top - 10 - press.cy : press.cy > q.bottom + 30 ? press.cy - q.bottom - 30 : 0;
+      if (d < best) { best = d; r = i; }
+    });
+    const left = rows[r].getBoundingClientRect().left + g.pad;
+    const x = mode() === 'shelf' ? press.cx - press.dx + g.unit / 2 : press.cx;
+    const c = Math.max(0, Math.min(g.cols - 1, Math.floor((x - left) / g.pitch)));
+    const t = press.target;
+    if (t && t.r === r && t.c === c) return;
+    press.target = { id: press.id, r, c };
+    render();
+    press.node.classList.add('drag-src');
+  }
+
+  function autoScroll() {
+    if (!press || !press.started) return;
+    const edge = 80;
+    let dy = 0;
+    if (press.cy < edge) dy = -Math.ceil((edge - press.cy) / 6);
+    else if (press.cy > window.innerHeight - edge) dy = Math.ceil((press.cy - (window.innerHeight - edge)) / 6);
+    if (dy) { window.scrollBy(0, dy); moveDrag(); }
+    scrollRaf = requestAnimationFrame(autoScroll);
+  }
+
   async function finishDrag() {
+    cancelAnimationFrame(scrollRaf);
     suppressClickUntil = Date.now() + 300;
     if (ghost) { ghost.remove(); ghost = null; }
     document.body.classList.remove('dragging');
     gridEl.querySelectorAll('.drag-src').forEach(n => n.classList.remove('drag-src'));
-    if (press) press.started = false;
+    const target = press && press.target;
+    if (press) { press.started = false; press.target = null; }
+    if (isRows() && target && lastArrange) {
+      const m = mode();
+      const pos = arrange(lastArrange.g, target);
+      for (const rec of records) {
+        const v = pos.get(rec.id);
+        rec.place = Object.assign({}, rec.place, { [m]: [v.r, v.c] });
+      }
+      records.sort((x, y) => { const a = pos.get(x.id), b = pos.get(y.id); return a.r - b.r || a.c - b.c; });
+    }
+    if (isRows()) render();
     records.forEach((r, i) => { r.order = i; });
     await RC.DB.putMany('records', records);
   }

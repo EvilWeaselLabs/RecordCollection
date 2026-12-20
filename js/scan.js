@@ -131,6 +131,7 @@ RC.Scan = (function () {
       const ex = byId.get(rec.id);
       rec.order = ex ? ex.order : order++;
       rec.addedAt = ex ? ex.addedAt : Date.now();
+      if (ex && ex.place) rec.place = ex.place;
       if (ex && ex.edited) Object.assign(rec, { title: ex.title, artist: ex.artist, year: ex.year, edited: true });
       await RC.DB.put('records', rec);
       const old = await RC.DB.get('covers', rec.id);

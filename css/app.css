@@ -157,18 +157,15 @@ body.has-mini #library { padding-bottom: calc(var(--safe-b) + 110px); }
 .editing .remove { display: flex; }
 
 /* Sleeves */
-.view-sleeves {
-  --tile: 160px;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr));
-  gap: 34px 30px; padding: 8px 6% 0 0;
-}
-.view-sleeves.size-s { --tile: 112px; gap: 24px 22px; }
-.view-sleeves.size-l { --tile: 236px; gap: 42px 40px; }
+.view-sleeves { --tile: 160px; --gx: 30px; --gy: 34px; padding: 8px 6% 0 0; }
+.view-sleeves.size-s { --tile: 112px; --gx: 22px; --gy: 24px; }
+.view-sleeves.size-l { --tile: 236px; --gx: 40px; --gy: 42px; }
 @media (max-width: 599px) {
-  .view-sleeves { --tile: 128px; gap: 24px 22px; padding-right: 10%; }
-  .view-sleeves.size-s { --tile: 84px; gap: 18px 16px; }
+  .view-sleeves { --tile: 128px; --gx: 22px; --gy: 24px; padding-right: 10%; }
+  .view-sleeves.size-s { --tile: 84px; --gx: 16px; --gy: 18px; }
   .view-sleeves.size-l { --tile: 200px; }
 }
+.view-sleeves .row { display: grid; column-gap: var(--gx); align-items: start; margin-bottom: var(--gy); }
 .tile:hover .disc { transform: translateX(16%) rotate(30deg); }
 .tile.on-deck .disc { transform: translateX(24%); }
 .tile:hover .sleeve { transform: translateY(-3px); box-shadow: 0 18px 30px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.16); }
@@ -187,8 +184,8 @@ body.has-mini #library { padding-bottom: calc(var(--safe-b) + 110px); }
 .view-shelf.size-l { --spine-h: 330px; }
 @media (max-width: 599px) { .view-shelf { --spine-h: 200px; } .view-shelf.size-s { --spine-h: 150px; } .view-shelf.size-l { --spine-h: 270px; } }
 .shelf {
-  position: relative; display: flex; align-items: flex-end; gap: 2px;
-  padding: 18px 6px 0; margin-bottom: 44px;
+  position: relative; display: grid; align-items: end; justify-items: start;
+  min-height: calc(var(--spine-h) + 18px); padding: 18px 6px 0; margin-bottom: 44px;
 }
 .shelf::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -9px; height: 3px;
