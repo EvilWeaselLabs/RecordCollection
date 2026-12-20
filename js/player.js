@@ -54,7 +54,7 @@ RC.Player = (function () {
     document.addEventListener('visibilitychange', () => { if (!document.hidden && isPlaying()) startBarLoop(); });
     audio.addEventListener('play', onPlayState);
     audio.addEventListener('pause', () => { clearEndTimer(); onPlayState(); save(); });
-    audio.addEventListener('playing', () => { errorRun = 0; });
+    audio.addEventListener('playing', () => { errorRun = 0; if (RC.Files.iOS) mediaSession(); });
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('seeking', clearEndTimer);
     audio.addEventListener('ratechange', () => { clearEndTimer(); setSpin(); });
@@ -642,10 +642,8 @@ RC.Player = (function () {
     set('previoustrack', prev);
     set('nexttrack', next);
     // On iOS, skip handlers replace the lock screen's previous and next buttons.
-    if (!RC.Files.iOS) {
-      set('seekbackward', d => skip(-((d && d.seekOffset) || 15)));
-      set('seekforward', d => skip((d && d.seekOffset) || 30));
-    }
+    set('seekbackward', RC.Files.iOS ? null : d => skip(-((d && d.seekOffset) || 15)));
+    set('seekforward', RC.Files.iOS ? null : d => skip((d && d.seekOffset) || 30));
     set('seekto', d => { if (d && d.seekTime != null) seek(d.seekTime); });
   }
 
