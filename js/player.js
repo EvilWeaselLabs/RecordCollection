@@ -573,8 +573,11 @@ RC.Player = (function () {
     set('pause', () => audio.pause());
     set('previoustrack', prev);
     set('nexttrack', next);
-    set('seekbackward', d => skip(-((d && d.seekOffset) || 15)));
-    set('seekforward', d => skip((d && d.seekOffset) || 30));
+    // On iOS, skip handlers replace the lock screen's previous and next buttons.
+    if (!RC.Files.iOS) {
+      set('seekbackward', d => skip(-((d && d.seekOffset) || 15)));
+      set('seekforward', d => skip((d && d.seekOffset) || 30));
+    }
     set('seekto', d => { if (d && d.seekTime != null) seek(d.seekTime); });
   }
 

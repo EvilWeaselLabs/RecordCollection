@@ -210,7 +210,7 @@ RC.Library = (function () {
       : h('div', { class: 'gen-cover', style: '--hue:' + hue(r) },
         h('div', { class: 'gen-title', text: r.title }),
         h('div', { class: 'gen-artist', text: r.artist || '' }));
-    return h('div', { class: 'sleeve' }, art);
+    return h('div', { class: url ? 'sleeve' : 'sleeve plain' }, art);
   }
 
   function discEl(r) {
