@@ -27,6 +27,7 @@ RC.Library = (function () {
   let playing = false;
 
   function init() {
+    applySpin();
     libEl = document.getElementById('library');
     gridEl = document.getElementById('records');
     emptyEl = document.getElementById('empty');
@@ -109,6 +110,7 @@ RC.Library = (function () {
     playing = isPlaying;
     gridEl.querySelectorAll('.rec').forEach(n => {
       n.classList.toggle('on-deck', n.dataset.id === id);
+      n.classList.toggle('spinning', n.dataset.id === id && isPlaying);
     });
   }
 
@@ -273,6 +275,8 @@ RC.Library = (function () {
 
   // Menus.
 
+  function applySpin() { document.body.classList.toggle('no-spin', !S.spin); }
+
   function openViewMenu(anchor) {
     const el = RC.menu.open([], anchor);
     if (!el) return;
@@ -283,7 +287,9 @@ RC.Library = (function () {
         mode() !== 'crate' && [h('div', { class: 'popover-sep' }), h('div', { class: 'popover-title', text: 'Size' }),
           SIZES.map(([id, label]) => h('button', { class: size() === id ? 'on' : '', text: label, onclick: () => { S.libSize = id; S.save(); render(); fill(); } }))],
         mode() !== 'shelf' && [h('div', { class: 'popover-sep' }),
-          h('button', { class: S.libText ? 'on' : '', text: 'Show titles', onclick: () => { S.libText = !S.libText; S.save(); render(); fill(); } })]
+          h('button', { class: S.libText ? 'on' : '', text: 'Show titles', onclick: () => { S.libText = !S.libText; S.save(); render(); fill(); } })],
+        h('div', { class: 'popover-sep' }),
+        h('button', { class: S.spin ? 'on' : '', text: 'Spin while playing', onclick: () => { S.spin = !S.spin; S.save(); applySpin(); fill(); } })
       );
     };
     fill();

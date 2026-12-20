@@ -12,6 +12,7 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   color-scheme: dark;
+  --spin: 1.8s;
 }
 
 * { box-sizing: border-box; }
@@ -71,11 +72,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: linear-gradient(160deg, hsl(var(--hue, 30) 45% 42%), hsl(var(--hue, 30) 50% 22%)) center / cover;
   background-size: cover; background-position: center;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  will-change: transform;
+  animation: rc-spin var(--spin) linear infinite;
+  animation-play-state: paused;
 }
 .disc-label::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: 7%; height: 7%; min-width: 3px; min-height: 3px;
   transform: translate(-50%, -50%); border-radius: 50%; background: #050505; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
 }
+.spinning .disc-label, #player.playing .disc-label, #mini.playing .disc-label { animation-play-state: running; }
+body.no-spin .disc-label { animation: none; }
+@media (prefers-reduced-motion: reduce) { .disc-label { animation: none; } }
+@keyframes rc-spin { to { transform: rotate(360deg); } }
 
 /* Library */
 

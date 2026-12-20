@@ -56,7 +56,7 @@ RC.Player = (function () {
     audio.addEventListener('playing', () => { errorRun = 0; if (RC.Files.iOS) mediaSession(); });
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('seeking', clearEndTimer);
-    audio.addEventListener('ratechange', () => clearEndTimer());
+    audio.addEventListener('ratechange', () => { clearEndTimer(); setSpin(); });
     audio.addEventListener('error', onError);
 
     $('pl-close').onclick = () => RC.App.closePlayer();
@@ -498,6 +498,11 @@ RC.Player = (function () {
   }
   function startBarLoop() { if (!barFrame) barFrame = requestAnimationFrame(barLoop); }
 
+  // The label turns faster at higher speeds.
+  function setSpin() {
+    document.documentElement.style.setProperty('--spin', (1.8 / (audio.playbackRate || 1)).toFixed(2) + 's');
+  }
+
   function onPlayState() {
     const on = isPlaying();
     $('pl-play').innerHTML = RC.icon(on ? 'pause' : 'play', 30);
@@ -677,7 +682,7 @@ RC.Player = (function () {
   function setVisible(v) {
     visible = v;
     view.hidden = !v;
-    if (v) onPlayState();
+    if (v) { setSpin(); onPlayState(); }
   }
 
   // Stops playback and forgets the record, for when it is removed.
