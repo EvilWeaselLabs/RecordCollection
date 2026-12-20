@@ -1,9 +1,11 @@
 'use strict';
 
 // Reads titles, numbers, cover pictures and chapters from audio files, reading only the parts it needs.
-// Handles ID3v2 and ID3v1 (MP3), MP4 atoms (M4A, M4B, AAC in MP4), FLAC and Ogg Vorbis comments.
+// Handles ID3v2 and ID3v1 (MP3), MP4 atoms (M4A, M4B, AAC in MP4), FLAC, Ogg Vorbis comments, and WAV and AIFF (ID3 chunk or INFO list).
 RC.Tags = (function () {
   const MAX_TAG = 32 * 1024 * 1024;
+  // Raise when the reader learns something new, so a refresh reads every folder again.
+  const VERSION = 2;
 
   async function bytes(file, start, end) {
     return new Uint8Array(await file.slice(start, end).arrayBuffer());
@@ -41,6 +43,10 @@ RC.Tags = (function () {
         await flac(file, out, 0);
       } else if (latin1(head, 0, 4) === 'OggS') {
         await ogg(file, out);
+      } else if ((latin1(head, 0, 4) === 'RIFF' || latin1(head, 0, 4) === 'RF64') && latin1(head, 8, 12) === 'WAVE') {
+        await riff(file, out, false);
+      } else if (latin1(head, 0, 4) === 'FORM' && /^AIF[FC]$/.test(latin1(head, 8, 12))) {
+        await riff(file, out, true);
       }
       if (!out.title && /\.mp3$/i.test(file.name)) await id3v1(file, out);
     } catch (err) {
@@ -50,13 +56,51 @@ RC.Tags = (function () {
     return out;
   }
 
+  // WAV (little-endian RIFF) and AIFF (big-endian FORM) chunks; the audio is skipped by reading only chunk headers.
+  async function riff(file, out, aiff) {
+    const info = {};
+    let id3At = -1;
+    let p = 12;
+    while (p + 8 <= file.size) {
+      const hd = await bytes(file, p, p + 8);
+      const id = latin1(hd, 0, 4);
+      let size = aiff ? u32(hd, 4) : le32(hd, 4);
+      if (id === 'data' && size === 0xffffffff) break;
+      const body = p + 8;
+      if (id === 'id3 ' || id === 'ID3 ') id3At = body;
+      else if (id === 'LIST' && size <= MAX_TAG) {
+        const b = await bytes(file, body, body + size);
+        if (latin1(b, 0, 4) === 'INFO') {
+          for (let q = 4; q + 8 <= b.length;) {
+            const sid = latin1(b, q, q + 4), ssz = le32(b, q + 4);
+            info[sid] = clean(utf8(b, q + 8, Math.min(b.length, q + 8 + ssz)));
+            q += 8 + ssz + (ssz & 1);
+          }
+        }
+      } else if (aiff && /^(NAME|AUTH|ANNO)$/.test(id) && size <= 4096) {
+        info[id] = clean(latin1(await bytes(file, body, body + size), 0, size));
+      }
+      p = body + size + (size & 1);
+    }
+    if (id3At >= 0) await id3v2(file, out, id3At);
+    const fill = (k, v) => { if (!out[k] && v) out[k] = v; };
+    fill('title', info.INAM || info.NAME);
+    fill('artist', info.IART || info.AUTH);
+    fill('album', info.IPRD);
+    fill('year', info.ICRD && info.ICRD.slice(0, 4));
+    fill('genre', info.IGNR);
+    if (!out.track) out.track = num(info.ITRK || info.IPRT);
+  }
+
   // ID3v2.2, 2.3 and 2.4.
 
-  async function id3v2(file, out) {
-    const hd = await bytes(file, 0, 10);
+  async function id3v2(file, out, at) {
+    at = at || 0;
+    const hd = await bytes(file, at, at + 10);
+    if (latin1(hd, 0, 3) !== 'ID3') return;
     const ver = hd[3], flags = hd[5], size = syncsafe(hd, 6);
     if (size > MAX_TAG) return;
-    let b = await bytes(file, 10, 10 + size);
+    let b = await bytes(file, at + 10, at + 10 + size);
     if ((flags & 0x80) && ver < 4) b = unsync(b);
     let p = 0;
     if ((flags & 0x40) && ver >= 3) p = ver === 3 ? u32(b, 0) + 4 : syncsafe(b, 0);
@@ -403,5 +447,5 @@ RC.Tags = (function () {
     if (list.length) out.chapters = list;
   }
 
-  return { read };
+  return { VERSION, read };
 })();

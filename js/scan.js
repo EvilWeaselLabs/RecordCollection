@@ -67,7 +67,7 @@ RC.Scan = (function () {
   }
 
   function signature(g) {
-    return RC.hash(g.audio.map(e => e.path + ':' + e.file.size).sort().join('|'));
+    return RC.hash(RC.Tags.VERSION + '|' + g.audio.map(e => e.path + ':' + e.file.size).sort().join('|'));
   }
 
   // Reads one track's tags and length.
