@@ -251,7 +251,6 @@ RC.Library = (function () {
       h('div', { class: 'record' },
         discEl(r),
         sleeveEl(r),
-        h('div', { class: 'progress', style: 'width:' + (progress(r) * 100).toFixed(1) + '%' }),
         removeBtn(r)),
       meta);
   }
