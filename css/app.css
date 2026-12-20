@@ -99,6 +99,7 @@ body.has-mini #library { padding-bottom: calc(var(--safe-b) + 110px); }
   background: linear-gradient(var(--bg) 75%, rgba(0, 0, 0, 0));
 }
 .lib-actions { display: flex; align-items: center; gap: 2px; margin-right: -8px; }
+.lib-version { padding: 0 8px 0 2px; font: 500 12px/1 var(--ui-font); color: var(--muted); }
 .edit-hint { display: none; margin: -2px 0 8px; text-align: center; font-size: 13px; color: var(--muted); }
 .editing .edit-hint { display: block; }
 
