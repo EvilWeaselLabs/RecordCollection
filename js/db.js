@@ -1,7 +1,7 @@
 'use strict';
 
-// IndexedDB stores: records (details and track list), covers, links (file and folder handles), state (position and bookmarks).
-// The copies store holds audio only for records the user chose to keep on the device, keyed "recordId/trackIndex".
+// IndexedDB stores: records (details and track list), covers, links (the collection folder handle), state (position and bookmarks).
+// The copies store held audio copies in version 1 and is emptied on start-up.
 RC.DB = (function () {
   const STORES = ['records', 'covers', 'links', 'state'];
   const ALL = STORES.concat('copies');
@@ -38,6 +38,7 @@ RC.DB = (function () {
     put: (store, value) => run(store, 'readwrite', tx => tx.objectStore(store).put(value)),
     del: (store, id) => run(store, 'readwrite', tx => tx.objectStore(store).delete(id)),
     putMany: (store, values) => run(store, 'readwrite', tx => { const s = tx.objectStore(store); values.forEach(v => s.put(v)); }),
+    clear: (store) => run(store, 'readwrite', tx => { tx.objectStore(store).clear(); }),
     removeCopies: (id) => run('copies', 'readwrite', tx => { tx.objectStore('copies').delete(IDBKeyRange.bound(id + '/', id + '/\uffff')); }),
     removeRecord: (id) => run(ALL, 'readwrite', tx => {
       STORES.forEach(s => tx.objectStore(s).delete(id));

@@ -2,11 +2,15 @@
 
 A small offline player for albums, EPs and audiobooks. Plain HTML, CSS and JavaScript with no libraries and no build step.
 
-- A record is a set of tracks: add a folder (it becomes one record) or pick several files at once. On a laptop you can also drop folders or files anywhere on the collection; each dropped folder becomes its own record.
-- Home screen views (grid button, top right): sleeves with the vinyl peeking out (the default), spines on a shelf (thickness from playing time), and a crate to flip through one at a time. Sleeves and shelf come in Small, Medium and Large.
+- The collection is one music folder. Each folder of audio inside it becomes a record (disc folders such as "CD 1" and "CD 2" join their parent), and each audio file at the top level is a record of its own. Records are not added or removed by hand: the app shows what is in the folder.
+- Connect: every time the app opens it shows Connect your collection until the music folder is connected. Nothing is shown before that.
+- Refresh (top right) reads the folder again: new folders appear, changed ones are updated, and records whose folder has gone are hidden (their listening data is kept in case the folder comes back).
+- Mixes: records you put together from tracks anywhere in the collection, for example "SummerJamz". Make one from the "..." menu, then add to it with + next to any track in a record's track list, "Add to a mix" in a record's menu, or "Add tracks from files" in the mix's own menu. In a mix's track list, Edit moves and removes tracks. A mix is marked Mix on the home screen; Edit shows a delete button on mixes only. Mixes hold only where each track is, so they play from the collection and copy nothing.
+- Looks (grid button, top right): Records (sleeves, vinyl and a turntable) or Tapes (cassettes, cases, a shelf of cassette spines, a shoebox and a tape deck whose reels wind through the record).
+- Home screen views: sleeves (cases for tapes), spines on a shelf (thickness from playing time for records), and a crate (shoebox for tapes) to flip through one at a time. Sleeves and shelf come in Small, Medium and Large.
 - Drag to move records: mouse drag on a laptop, press and hold then drag on a phone.
-- Record menu: right-click a record, or press and hold without moving on a phone. Play or continue, play from the start, edit details, choose or restore the cover, find files, keep a copy on this device, export, import or clear that record's listening data, or remove it.
-- Tap a record to play it on the turntable. The label spins with the music (faster at higher speeds) and the tone arm moves in through each track.
+- Record menu: right-click a record, or press and hold without moving on a phone. Play or continue, play from the start, edit details (kept through a refresh), choose or restore the cover, add to a mix, and export, import or clear that record's listening data. Mixes also have Rename, Add tracks from files and Delete mix.
+- Tap a record to play it. On the turntable the label spins with the music (faster at higher speeds) and the tone arm moves in through each track; on the tape deck the reels turn and the tape winds across.
 - Playback: play and pause, previous and next, back 15 seconds and forward 30, scrubbing, shuffle, repeat (record or track), speed from 0.5x to 3x with pitch kept, a sleep timer (minutes, end of chapter or end of track, with a short fade), and volume on a laptop. Lock screen, headphone and keyboard media keys work through the system's media controls.
 - Chapters: audiobooks with chapter marks (M4B and M4A chapter tracks, Nero chapters, MP3 ID3 CHAP frames, Vorbis CHAPTER tags) show their chapters under the track. Previous and next move by chapter inside such a file.
 - Bookmarks: per record, with an optional note. The list in the Tracks and Bookmarks panel jumps straight to each one.
@@ -37,15 +41,16 @@ Whatever the browser can play: MP3, AAC and ALAC in M4A, M4B, FLAC, WAV, AIFF, O
 
 Your audio files are not copied. The collection stores only the details: titles, track list, playing times, a small cover image, positions, speeds and bookmarks.
 
-How a record finds its files again depends on the browser:
+How the music folder is reached again depends on the browser:
 
-- Chrome and Edge on a laptop keep a link to the folder or files. After the app is reopened the browser may ask once for permission to read the folder again (choose "Allow on every visit" to stop it asking).
-- Safari (Mac and iPhone) and Firefox cannot keep links to files after the app closes; no web page can. After reopening, a bar on the home screen offers Reconnect: pick the folder that holds all your records (for example your Music folder) and every record inside it is found again in one go. Playing a record that is not connected asks the same way, and picking the top folder there reconnects the others too. Tracks are matched by folder and name, then by name and size. Keep your records in one top-level folder to make this a single tap per launch.
-- To skip that step for a record, choose "Keep a copy on this device" from its menu. That copies its audio into the app's own storage so it always plays offline; "Remove the copy on this device" frees the space again.
+- Chrome and Edge on a laptop remember the folder. When the app opens, Connect asks the browser for permission to read it again with one tap (choose "Allow on every visit" to connect straight away). Refresh reads it again; "Choose a different music folder" in the "..." menu changes it.
+- Safari (Mac and iPhone) and Firefox cannot remember a folder after the app closes; no web page can. Connect asks you to choose the music folder each time the app opens, and Refresh chooses it again. Records, positions, bookmarks and mixes are kept: choosing the folder only gives the app the audio again.
 
-Removing a record deletes only its details, listening data and any copy kept on the device. Each device (and each browser) has its own separate collection.
+Mix tracks are found by their place in the folder, then by name and size, so a mix keeps working when the collection is reorganised. A track that cannot be found is skipped with a message and shown faded in the track list.
 
-There is no syncing. To carry positions and bookmarks between phone and laptop, export on one device and import on the other. The "..." menu exports and imports every record; a record's own menu exports and imports just that record. Positions keep whichever is newest; bookmarks are merged. Records are matched by ID, or by title and artist. The exported file holds listening data only, never audio.
+Each device (and each browser) has its own separate collection.
+
+There is no syncing. To carry positions and bookmarks between phone and laptop, export on one device and import on the other. The "..." menu exports and imports every record; a record's own menu exports and imports just that record. Positions keep whichever is newest; bookmarks are merged. Records are matched by ID, or by title and artist. Mixes are exported too, and importing on another device adds any mix it does not have yet. The exported file holds listening data only, never audio.
 
 ## Running it
 
@@ -60,7 +65,7 @@ Folder links need Chrome or Edge, and an http(s) address rather than a file open
 
 1. Put this folder on any static HTTPS host such as GitHub Pages. It contains only the app code, no audio and no personal data.
 2. Open the address in Safari, tap Share, then Add to Home Screen.
-3. Launch it from the Home Screen icon and tap + to add a record. On iOS 18.4 and later you can pick a whole folder; on earlier versions, choose Add files and select all of the record's files. Audio files must be downloaded to the iPhone (On My iPhone, or downloaded in iCloud Drive) to play offline.
+3. Launch it from the Home Screen icon and choose your music folder. Choosing a folder needs iOS 18.4 or later. Audio files must be downloaded to the iPhone (On My iPhone, or downloaded in iCloud Drive) to play offline.
 
 ## Updates
 
@@ -71,13 +76,15 @@ With each change, bump `RC.VERSION` in `js/util.js` and `CACHE` in `sw.js`; devi
 | Path | Contents |
 | --- | --- |
 | `index.html` | Page structure |
-| `css/app.css` | Collection views, vinyl, turntable, panels |
+| `css/app.css` | Collection views, vinyl, turntable, cassettes, tape deck, panels |
 | `js/util.js` | Helpers, icons, settings, menus |
 | `js/db.js` | IndexedDB storage |
 | `js/tags.js` | Reads tags, cover art and chapters from audio files |
-| `js/files.js` | Picking, linking and finding files; copies kept on the device |
-| `js/library.js` | Home screen views and drag to reorder |
-| `js/player.js` | Playback, turntable view, mini player, bookmarks, sleep timer |
-| `js/app.js` | Start-up, adding records, covers, export and import |
+| `js/files.js` | Connecting the music folder and finding tracks in it |
+| `js/scan.js` | Turns the folder into records and keeps them up to date |
+| `js/mixes.js` | Making and editing mixes |
+| `js/library.js` | Home screen views, looks and drag to reorder |
+| `js/player.js` | Playback, turntable and tape deck, mini player, bookmarks, sleep timer |
+| `js/app.js` | Start-up, connecting, refresh, covers, export and import |
 | `sw.js` | Offline cache for the app files |
 | `tools/make_icons.py` | Regenerates the PNG icons in `icons/` |

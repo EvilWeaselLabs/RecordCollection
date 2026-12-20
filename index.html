@@ -17,34 +17,41 @@
 </head>
 <body>
 
-<section id="library" class="view">
+<section id="connect" hidden>
+  <div class="connect-art" aria-hidden="true">
+    <div class="empty-disc disc look-records"><div class="disc-label"></div></div>
+    <div class="cassette look-tapes" style="--p:0.3"><div class="cs-label"><div class="cs-art gen-art"></div><div class="cs-strip"><span class="cs-title">Collection</span><span class="cs-side">A</span></div><div class="cs-window"><span class="cs-reel cs-left"><span class="cs-hub"></span></span><span class="cs-reel cs-right"><span class="cs-hub"></span></span></div></div><div class="cs-foot"></div></div>
+  </div>
+  <p class="empty-title">Connect your collection</p>
+  <p id="connect-text" class="empty-sub"></p>
+  <button id="btn-connect" class="pill-btn">Choose your music folder</button>
+  <button id="btn-connect-other" class="text-btn" hidden>Choose a different folder</button>
+  <p id="connect-busy" class="connect-busy" hidden></p>
+</section>
+
+<section id="library" class="view" hidden>
   <div id="lib-backdrop" aria-hidden="true"></div>
   <header class="lib-header">
     <div class="lib-actions">
       <button id="btn-view" class="icon-btn" data-icon="view" title="Home screen view" aria-label="Home screen view"></button>
-      <button id="btn-add" class="icon-btn" data-icon="plus" title="Add records" aria-label="Add records"></button>
+      <button id="btn-refresh" class="icon-btn" data-icon="refresh" title="Refresh the collection" aria-label="Refresh the collection"></button>
       <button id="btn-edit" class="text-btn">Edit</button>
       <button id="btn-menu" class="icon-btn" data-icon="dots" title="More" aria-label="More"></button>
     </div>
   </header>
-  <div id="reconnect" hidden>
-    <span id="reconnect-text"></span>
-    <button id="btn-reconnect" class="pill-btn small">Reconnect</button>
-  </div>
   <p class="edit-hint">Tap a record to choose a new cover. Drag a record to move it. Long-press or right-click a record for more.</p>
   <div id="records"></div>
   <div id="empty" class="empty" hidden>
-    <div class="empty-disc disc" aria-hidden="true"><div class="disc-label"></div></div>
-    <p class="empty-title">Your collection is empty</p>
-    <p class="empty-sub">Add a folder or a set of audio files as a record: an album, an EP or an audiobook. Files are not copied; the collection remembers where they are.</p>
-    <button id="btn-empty-add" class="pill-btn">Add a record</button>
+    <p class="empty-title">No records found</p>
+    <p class="empty-sub">There is no audio in <span id="empty-folder">this folder</span>. Each folder of audio inside it becomes a record. Add some, then tap Refresh.</p>
   </div>
 </section>
 
 <div id="mini" hidden>
   <div id="mini-progress"></div>
   <button id="mini-open" class="mini-open" aria-label="Show the player">
-    <span class="mini-disc disc" aria-hidden="true"><span id="mini-label" class="disc-label"></span></span>
+    <span class="mini-disc disc look-records" aria-hidden="true"><span id="mini-label" class="disc-label"></span></span>
+    <span class="mini-tape look-tapes" aria-hidden="true"><span id="mini-tape-art"></span><span class="mini-tape-window"></span></span>
     <span class="mini-text"><span id="mini-track"></span><span id="mini-record"></span></span>
   </button>
   <button id="mini-play" class="icon-btn" data-icon="play" aria-label="Play"></button>
@@ -60,7 +67,17 @@
   </header>
   <div class="pl-main">
     <div class="pl-stage">
-      <div class="turntable">
+      <div id="pl-tape" class="tapedeck look-tapes">
+        <div class="cassette">
+          <div class="cs-label">
+            <div id="pl-tape-art" class="cs-art gen-art"></div>
+            <div class="cs-strip"><span id="pl-tape-title" class="cs-title"></span><span id="pl-tape-side" class="cs-side">A</span></div>
+            <div class="cs-window"><span class="cs-reel cs-left"><span class="cs-hub"></span></span><span class="cs-reel cs-right"><span class="cs-hub"></span></span></div>
+          </div>
+          <div class="cs-foot"></div>
+        </div>
+      </div>
+      <div class="turntable look-records">
         <div class="platter"></div>
         <div class="pl-disc disc"><div id="pl-label" class="disc-label"></div></div>
         <div id="pl-arm" class="tonearm" aria-hidden="true">
@@ -123,6 +140,8 @@
 <script src="js/db.js"></script>
 <script src="js/tags.js"></script>
 <script src="js/files.js"></script>
+<script src="js/scan.js"></script>
+<script src="js/mixes.js"></script>
 <script src="js/library.js"></script>
 <script src="js/player.js"></script>
 <script src="js/app.js"></script>

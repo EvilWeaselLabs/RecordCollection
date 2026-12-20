@@ -30,6 +30,7 @@ RC.Player = (function () {
   let panelTab = 'tracks';
   let lastChapter = -1;
   let visible = false;
+  let editingMix = false;
 
   function init() {
     audio = $('audio');
@@ -145,6 +146,14 @@ RC.Player = (function () {
     loadSeq++;
     idx = i;
     lastChapter = -1;
+    if (!files[i]) {
+      RC.toast('"' + rec.tracks[i].title + '" is not in the collection; skipped', 3000);
+      const pos = order.indexOf(i);
+      const n = order.slice(pos + 1).find(k => files[k]);
+      if (n != null) { load(n, 0, autoplay); return; }
+      paintTrack();
+      return;
+    }
     if (url) URL.revokeObjectURL(url);
     url = URL.createObjectURL(files[i]);
     pendingSeek = time > 0 ? time : null;
@@ -412,6 +421,13 @@ RC.Player = (function () {
       el.style.backgroundImage = cover ? 'url("' + cover + '")' : '';
       el.style.setProperty('--hue', RC.Library.hue(rec));
     }
+    for (const id of ['pl-tape-art', 'mini-tape-art']) {
+      const el = $(id);
+      el.style.backgroundImage = cover ? 'url("' + cover + '")' : '';
+      el.style.setProperty('--hue', RC.Library.hue(rec));
+    }
+    $('pl-tape-title').textContent = rec.title;
+    $('pl-tape-side').textContent = rec.kind === 'mix' ? 'MIX' : 'A';
     $('pl-backdrop').style.backgroundImage = cover ? 'url("' + cover + '")' : '';
     $('pl-backdrop').style.setProperty('--hue', RC.Library.hue(rec));
     $('pl-speed').textContent = fmtSpeed(speed);
@@ -495,6 +511,26 @@ RC.Player = (function () {
     const d = audio.duration || 0;
     const f = d ? Math.min(1, audio.currentTime / d) : 0;
     $('pl-arm').style.setProperty('--arm', (isPlaying() ? 17 + f * 20 : 0) + 'deg');
+    $('pl-tape').firstElementChild.style.setProperty('--p', f.toFixed(3));
+  }
+
+  function lookChanged() { if (rec) paintRecord(); }
+
+  // A mix's tracks changed: map gives each old track index its new one.
+  function tracksChanged(mix, map) {
+    if (!rec || rec.id !== mix.id) return;
+    rec = mix;
+    if (files) {
+      files = RC.Files.resolve(mix);
+      if (map) {
+        if (map.has(idx)) idx = map.get(idx);
+        else { audio.pause(); idx = Math.min(idx, rec.tracks.length - 1); if (idx >= 0) load(idx, 0, false); }
+      }
+      makeOrder();
+    }
+    if (st) RC.DB.get('state', mix.id).then(x => { if (x && rec && rec.id === x.id) st = x; });
+    paintTrack();
+    paintPanel();
   }
 
   // Panel: tracks with chapters, and bookmarks.
@@ -514,21 +550,35 @@ RC.Player = (function () {
     const body = $('panel-body');
     if (panelTab === 'tracks') {
       const kNow = chapterAt(files ? audio.currentTime : 0);
+      const mix = rec.kind === 'mix';
       const items = [];
+      if (mix) {
+        items.push(h('div', { class: 'panel-actions mix-actions' },
+          h('button', { class: 'pill-btn small', text: 'Add tracks', onclick: () => RC.Mixes.addFiles(rec.id) }),
+          rec.tracks.length && h('button', { class: 'text-btn', text: editingMix ? 'Done' : 'Edit', onclick: () => { editingMix = !editingMix; paintPanel(); } })));
+        if (!rec.tracks.length) items.push(h('div', { class: 'panel-note', text: 'This mix is empty. Add tracks from files here, or from any record: open it, then use + next to a track in its list.' }));
+      }
       rec.tracks.forEach((t, i) => {
-        items.push(h('button', { class: 'list-item track-row' + (i === idx ? ' current' : ''), onclick: () => jumpTo(i, 0) },
-          h('span', { class: 'track-no', text: String(i + 1) }),
-          h('span', { class: 'track-name', text: t.title }),
-          h('span', { class: 'track-dur', text: t.duration ? RC.time(t.duration) : '' })));
+        const gone = files && !files[i];
+        items.push(h('div', { class: 'track-line' + (i === idx ? ' current' : '') + (gone ? ' gone' : '') },
+          h('button', { class: 'list-item track-row' + (i === idx ? ' current' : ''), onclick: () => jumpTo(i, 0) },
+            h('span', { class: 'track-no', text: String(i + 1) }),
+            h('span', { class: 'track-name', text: t.title + (gone ? ' (not in the collection)' : '') }),
+            h('span', { class: 'track-dur', text: t.duration ? RC.time(t.duration) : '' })),
+          mix && editingMix
+            ? [h('button', { class: 'icon-btn', title: 'Move up', 'aria-label': 'Move up', html: RC.icon('up'), disabled: i === 0, onclick: () => RC.Mixes.move(rec.id, i, -1) }),
+              h('button', { class: 'icon-btn', title: 'Move down', 'aria-label': 'Move down', html: RC.icon('down'), disabled: i === rec.tracks.length - 1, onclick: () => RC.Mixes.move(rec.id, i, 1) }),
+              h('button', { class: 'icon-btn', title: 'Remove from mix', 'aria-label': 'Remove from mix', html: RC.icon('close'), onclick: () => RC.Mixes.removeTrack(rec.id, i) })]
+            : h('button', { class: 'icon-btn', title: 'Add to a mix', 'aria-label': 'Add to a mix', html: RC.icon('plus'), onclick: e => RC.Mixes.addTracksFrom(rec.id, [i], e.currentTarget) })));
         (t.chapters || []).forEach((c, k) => {
           items.push(h('button', { class: 'list-item chapter-row' + (i === idx && k === kNow ? ' current' : ''), onclick: () => jumpTo(i, c.start) },
             h('span', { class: 'track-name', text: c.title || 'Chapter ' + (k + 1) }),
             h('span', { class: 'track-dur', text: RC.time(c.start) })));
         });
       });
-      body.replaceChildren(...items);
+      RC.fill(body, items);
       const cur = body.querySelector('.chapter-row.current') || body.querySelector('.current');
-      if (cur) requestAnimationFrame(() => cur.scrollIntoView({ block: 'center' }));
+      if (cur) requestAnimationFrame(() => { body.scrollTop = cur.offsetTop - body.clientHeight / 2 + cur.offsetHeight / 2; });
     } else {
       const marks = (st && st.bookmarks) || [];
       body.replaceChildren(
@@ -656,5 +706,5 @@ RC.Player = (function () {
   function current() { return rec ? rec.id : null; }
   function hasFiles() { return !!files; }
 
-  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, reloadState, jumpTo, save };
+  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, tracksChanged, lookChanged, reloadState, jumpTo, save };
 })();

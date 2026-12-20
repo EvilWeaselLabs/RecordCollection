@@ -1,7 +1,7 @@
 'use strict';
 window.RC = window.RC || {};
 
-RC.VERSION = '1.3';
+RC.VERSION = '2.0';
 
 // Small DOM builder: h('div', {class: 'x', onclick: fn}, child, 'text').
 RC.h = function (tag, props, ...kids) {
@@ -32,6 +32,8 @@ RC.ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   down: '<path d="M5 9l7 7 7-7"/>',
+  up: '<path d="M5 15l7-7 7 7"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M20 3.5v4h-4"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
   bookmark: '<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -125,7 +127,7 @@ RC.natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }
 
 RC.settings = (function () {
   const KEY = 'recordcollection.settings';
-  const defaults = { libView: 'sleeves', libSize: 'm', libText: true, volume: 1, shuffle: false, repeat: 'off', lastRecord: null };
+  const defaults = { look: 'records', libView: 'sleeves', libSize: 'm', libText: true, volume: 1, shuffle: false, repeat: 'off', lastRecord: null };
   let s;
   try { s = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}')); }
   catch (e) { s = Object.assign({}, defaults); }
