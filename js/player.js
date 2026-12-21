@@ -30,6 +30,7 @@ RC.Player = (function () {
   let lastChapter = -1;
   let visible = false;
   let editingMix = false;
+  let playAt = 0;
 
   function init() {
     audio = $('audio');
@@ -51,7 +52,8 @@ RC.Player = (function () {
     });
     audio.addEventListener('timeupdate', onTime);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && isPlaying()) startBarLoop(); });
-    audio.addEventListener('play', onPlayState);
+    audio.addEventListener('play', () => { playAt = Date.now(); onPlayState(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) unstick(); });
     audio.addEventListener('pause', () => { clearEndTimer(); onPlayState(); save(); });
     audio.addEventListener('playing', () => { errorRun = 0; if (RC.Files.iOS) mediaSession(); });
     audio.addEventListener('ended', onEnded);
@@ -170,6 +172,18 @@ RC.Player = (function () {
   function play() {
     const p = audio.play();
     if (p) p.catch(err => { if (err.name !== 'AbortError') console.warn(err); onPlayState(); });
+  }
+
+  // iOS can report playing while the sound stays stopped after a lock screen Play.
+  // Opening the app soon after restarts the sound; later on it shows as paused.
+  function unstick() {
+    if (!isPlaying()) return;
+    const at = audio.currentTime, src = audio.src, recent = Date.now() - playAt < 120000;
+    setTimeout(() => {
+      if (document.hidden || !isPlaying() || audio.seeking || audio.src !== src || audio.currentTime !== at) return;
+      audio.pause();
+      if (recent) play();
+    }, 700);
   }
 
   function toggle() {
@@ -618,8 +632,9 @@ RC.Player = (function () {
     if (!('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
     const set = (a, fn) => { try { ms.setActionHandler(a, fn); } catch (e) { /* unsupported action */ } };
-    set('play', () => { if (files) play(); });
-    set('pause', () => audio.pause());
+    // iOS freezes a paused app, so there the system plays and pauses the audio element itself.
+    set('play', RC.Files.iOS ? null : () => { if (files) play(); });
+    set('pause', RC.Files.iOS ? null : () => audio.pause());
     set('previoustrack', prev);
     set('nexttrack', next);
     // On iOS, skip handlers replace the lock screen's previous and next buttons.
