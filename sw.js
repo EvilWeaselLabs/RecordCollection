@@ -2,7 +2,7 @@
 
 // Offline cache for the app files; audio stays in your own folders, not here.
 // Change this with every release so the whole app is downloaded fresh and swapped in at once.
-const CACHE = 'recordcollection-2.17';
+const CACHE = 'recordcollection-2.18';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

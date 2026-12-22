@@ -54,7 +54,7 @@ Mix tracks are found by their place in the folder, then by name and size, so a m
 
 Each device (and each browser) has its own separate collection.
 
-There is no syncing. To carry positions and bookmarks between phone and laptop, export on one device and import on the other. The "..." menu exports and imports every record; a record's own menu exports and imports just that record. Positions keep whichever is newest; bookmarks are merged. Records are matched by ID, or by title and artist. Mixes are exported too, and importing on another device adds any mix it does not have yet. The exported file holds listening data only, never audio.
+There is no syncing. To carry positions and bookmarks between phone and laptop, export on one device and import on the other. The "..." menu exports and imports every record; a record's own menu exports and imports just that record. Positions keep whichever is newest; bookmarks are merged. Records are matched by ID, or by title and artist. Mixes are exported too, and importing on another device adds any mix it does not have yet. Exporting everything also saves where each record sits on the shelf and the settings in the grid button's menu (view, size, titles, font and spin). Importing puts it all back, and asks first if this device already has a layout or settings of its own. A layout made on a wide screen is fitted to a narrow one. The file never holds audio.
 
 ## Running it
 

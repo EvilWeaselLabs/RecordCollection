@@ -30,8 +30,7 @@ RC.Library = (function () {
   let playing = false;
 
   function init() {
-    applySpin();
-    applyFont();
+    applySettings();
     libEl = document.getElementById('library');
     gridEl = document.getElementById('records');
     emptyEl = document.getElementById('empty');
@@ -365,6 +364,8 @@ RC.Library = (function () {
 
   function applyFont() { document.documentElement.classList.toggle('font-serif', S.font === 'serif'); }
 
+  function applySettings() { applySpin(); applyFont(); }
+
   function openViewMenu(anchor) {
     const el = RC.menu.open([], anchor);
     if (!el) return;
@@ -596,5 +597,5 @@ RC.Library = (function () {
     await RC.DB.putMany('records', records);
   }
 
-  return { init, reload, render, forget, coverChanged, coverUrl, hasCustomCover, setEditing, setPlaying, updateState, openViewMenu, recordMenu, hue };
+  return { init, applySettings, reload, render, forget, coverChanged, coverUrl, hasCustomCover, setEditing, setPlaying, updateState, openViewMenu, recordMenu, hue };
 })();

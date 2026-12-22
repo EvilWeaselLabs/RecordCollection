@@ -427,6 +427,9 @@ RC.App = (function () {
 
   // Listening data export and import, for moving positions and bookmarks between devices by hand.
 
+  // Settings that travel with the data of the whole collection.
+  const SHARED = ['libView', 'libSize', 'libText', 'font', 'spinRecord'];
+
   async function exportData(onlyId) {
     await RC.Player.save(true);
     let records = (await RC.DB.all('records')).sort((a, b) => a.order - b.order);
@@ -434,8 +437,9 @@ RC.App = (function () {
     const states = new Map((await RC.DB.all('state')).map(s => [s.id, s]));
     const data = {
       app: 'recordcollection', version: 1, exported: new Date().toISOString(),
+      settings: onlyId ? undefined : Object.fromEntries(SHARED.map(k => [k, S[k]])),
       records: records.map(r => ({
-        id: r.id, kind: r.kind, title: r.title, artist: r.artist, year: r.year, order: r.order,
+        id: r.id, kind: r.kind, title: r.title, artist: r.artist, year: r.year, order: r.order, place: r.place,
         tracks: r.tracks.map(t => ({ path: t.path, title: t.title, size: t.size, duration: Math.round(t.duration || 0) })),
         state: states.get(r.id) || null
       }))
@@ -481,12 +485,14 @@ RC.App = (function () {
     }
 
     let matched = 0, made = 0;
+    const entries = new Map();
     const used = new Set();
     for (const local of await RC.DB.all('records')) {
       const entry = findEntry(local);
       if (!entry) continue;
       matched++;
       used.add(entry);
+      entries.set(local.id, entry);
       await mergeEntry(local, entry);
     }
     // Mixes from another device are made here too.
@@ -500,10 +506,33 @@ RC.App = (function () {
       mix.duration = mix.tracks.reduce((s, t) => s + t.duration, 0);
       await RC.DB.put('records', mix);
       await mergeEntry(mix, e);
+      entries.set(mix.id, e);
       made++;
     }
+    if (entries.size) await applyLayout(entries, data);
     await RC.Library.reload();
     RC.toast('Listening data merged for ' + matched + ' of ' + data.records.length + ' records' + (made ? '; ' + made + (made === 1 ? ' mix' : ' mixes') + ' added' : ''));
+  }
+
+  // Takes the settings from the file and puts the records where it has them, in its order; records the file does not know follow after.
+  async function applyLayout(entries, data) {
+    const records = await RC.DB.all('records');
+    const inFile = data.records.some(e => e.place);
+    const theirs = data.settings || {};
+    const news = SHARED.filter(k => typeof theirs[k] === typeof S.defaults[k] && theirs[k] !== S[k]);
+    const own = records.some(x => x.place) || news.some(k => S[k] !== S.defaults[k]);
+    if (own && !confirm('Use the shelf layout and settings from this file?\n\nThey replace the ones on this device.')) return;
+    news.forEach(k => { S[k] = theirs[k]; });
+    S.save();
+    RC.Library.applySettings();
+    const rank = x => { const e = entries.get(x.id); return e && typeof e.order === 'number' ? e.order : Infinity; };
+    records.sort((a, b) => { const x = rank(a), y = rank(b); return x === y ? a.order - b.order : x - y; });
+    records.forEach((x, i) => {
+      const e = entries.get(x.id);
+      x.order = i;
+      if (e && inFile) { if (e.place) x.place = e.place; else delete x.place; }
+    });
+    await RC.DB.putMany('records', records);
   }
 
   // Newest position wins; bookmarks from both sides are kept.

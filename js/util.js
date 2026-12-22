@@ -1,7 +1,7 @@
 'use strict';
 window.RC = window.RC || {};
 
-RC.VERSION = '2.17';
+RC.VERSION = '2.18';
 
 // Small DOM builder: h('div', {class: 'x', onclick: fn}, child, 'text').
 RC.h = function (tag, props, ...kids) {
@@ -136,6 +136,7 @@ RC.settings = (function () {
   let s;
   try { s = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}')); }
   catch (e) { s = Object.assign({}, defaults); }
+  s.defaults = defaults;
   s.save = function () {
     const out = {};
     for (const k in defaults) out[k] = s[k];
