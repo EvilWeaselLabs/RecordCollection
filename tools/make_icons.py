@@ -1,4 +1,4 @@
-"""Draws the app icons (black tile, an off-white record half out of its sleeve) as PNGs using only the standard library."""
+"""Draws the app icons (black tile, a record with an off-white label) as PNGs using only the standard library."""
 import math
 import os
 import struct
@@ -6,8 +6,8 @@ import zlib
 
 BG = (0, 0, 0)
 FG = (230, 225, 214)
-GROOVE = (26, 26, 25)
-VINYL = (12, 12, 12)
+GROOVE = (52, 51, 48)
+VINYL = (24, 24, 23)
 
 
 def draw(size):
@@ -16,16 +16,12 @@ def draw(size):
 
     def sample(x, y):
         u, v = x / size, y / size
-        # Disc, centred right of the sleeve.
-        cx, cy, r = 0.60, 0.5, 0.29
-        d = math.hypot(u - cx, v - cy)
-        sleeve = 0.14 <= u <= 0.56 and 0.26 <= v <= 0.74
-        if sleeve:
-            return FG
+        r = 0.4
+        d = math.hypot(u - 0.5, v - 0.5)
         if d <= r:
             if d <= r * 0.34:
                 return FG if d > r * 0.06 else BG
-            ring = int(d * size / max(2, size / 90)) % 2
+            ring = int(d * 60) % 2
             return GROOVE if ring else VINYL
         return BG
 

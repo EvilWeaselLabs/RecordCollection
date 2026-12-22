@@ -1,4 +1,5 @@
 {
+  "id": "recordcollection",
   "name": "RecordCollection",
   "short_name": "Records",
   "description": "An offline player for albums, EPs and audiobooks.",
