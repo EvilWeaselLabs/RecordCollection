@@ -104,8 +104,14 @@ RC.Library = (function () {
     coverUrls.delete(id);
     customIds.delete(id);
     coverChecked.delete(id);
-    for (const k of Array.from(nodes.keys())) if (k.endsWith('|' + id)) nodes.delete(k);
+    redraw(id);
   }
+
+  // Has a record drawn from scratch on the next reload.
+  function redraw(id) { for (const k of Array.from(nodes.keys())) if (k.endsWith('|' + id)) nodes.delete(k); }
+
+  // Whether a record is being pressed or dragged.
+  function isHeld() { return !!press; }
 
   function coverUrl(id) { return coverUrls.get(id) || null; }
   function hasCustomCover(id) { return customIds.has(id); }
@@ -594,8 +600,8 @@ RC.Library = (function () {
     }
     if (isRows()) render();
     records.forEach((r, i) => { r.order = i; });
-    await RC.DB.putMany('records', records);
+    await RC.DB.putFields('records', records, ['order', 'place']);
   }
 
-  return { init, applySettings, reload, render, forget, coverChanged, coverUrl, hasCustomCover, setEditing, setPlaying, updateState, openViewMenu, recordMenu, hue };
+  return { init, applySettings, reload, render, forget, redraw, isHeld, coverChanged, coverUrl, hasCustomCover, setEditing, setPlaying, updateState, openViewMenu, recordMenu, hue };
 })();

@@ -120,11 +120,14 @@ RC.Player = (function () {
   async function open(r, fileList, opts) {
     opts = opts || {};
     if (rec && files && rec.id !== r.id) save();
+    // The files may have been read, and the tracks put in a new order, since the record was fetched.
+    const now = await RC.DB.record(r.id);
+    if (now.rec && now.rec.sig !== r.sig) { r = now.rec; fileList = await RC.Files.resolve(r); }
     const same = rec && rec.id === r.id && files;
     rec = r;
     files = fileList;
     if (!same || opts.fromStart) {
-      st = (await RC.DB.get('state', r.id)) || { id: r.id, position: null, bookmarks: [] };
+      st = now.state || { id: r.id, position: null, bookmarks: [] };
       speed = st.speed || 1;
       makeOrder();
       let start = st.position && !opts.fromStart ? { track: Math.min(st.position.track, r.tracks.length - 1), time: st.position.time || 0 } : { track: 0, time: 0 };
@@ -502,6 +505,30 @@ RC.Player = (function () {
     if (rec && rec.id === r.id) { r.tracks.forEach((t, i) => { if (rec.tracks[i] && !t.duration) t.duration = rec.tracks[i].duration; }); rec = r; paintRecord(); paintTrack(); }
   }
 
+  // The record's files have been read: the track that is playing carries on, wherever it now sits in the list.
+  function recordRead(r) {
+    if (!rec || rec.id !== r.id) return;
+    const old = rec, had = files;
+    const move = RC.Scan.mover(old.tracks, r.tracks);
+    const back = RC.Scan.mover(r.tracks, old.tracks);
+    const playing = track();
+    rec = r;
+    idx = move(idx);
+    if (st) RC.Scan.moveMarks(st, move);
+    if (sleep && sleep.track != null) sleep.track = move(sleep.track);
+    if (track() && playing && !track().duration) track().duration = playing.duration;
+    if (had) {
+      files = r.tracks.map((t, i) => old.tracks[back(i)].path.toLowerCase() === t.path.toLowerCase() ? had[back(i)] : null);
+      if (S.shuffle && order.length === r.tracks.length) order = order.map(move);
+      else makeOrder();
+      save(true);
+      filesChanged();
+    }
+    paintRecord();
+    paintTrack();
+    updateMetadata();
+  }
+
   function paintTrack() {
     const t = track();
     if (!t) return;
@@ -636,6 +663,7 @@ RC.Player = (function () {
           rec.tracks.length && h('button', { class: 'text-btn', text: editingMix ? 'Done' : 'Edit', onclick: () => { editingMix = !editingMix; paintPanel(); } })));
         if (!rec.tracks.length) items.push(h('div', { class: 'panel-note', text: 'This mix is empty. ' + (RC.Server.on() ? 'Add tracks from any record' : 'Add tracks from files here, or from any record') + ': open it, then use + next to a track in its list.' }));
       }
+      if (rec.draft) items.push(h('div', { class: 'panel-note', text: 'Track names and lengths fill in as they are read from your media server.' }));
       rec.tracks.forEach((t, i) => {
         const gone = files && !files[i];
         items.push(h('div', { class: 'track-line' + (i === idx ? ' current' : '') + (gone ? ' gone' : '') },
@@ -783,5 +811,5 @@ RC.Player = (function () {
   function current() { return rec ? rec.id : null; }
   function hasFiles() { return !!files; }
 
-  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, tracksChanged, filesChanged, reloadState, jumpTo, save };
+  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, recordRead, tracksChanged, filesChanged, reloadState, jumpTo, save };
 })();

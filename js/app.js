@@ -16,6 +16,10 @@ RC.App = (function () {
     $('connect-version').textContent = $('lib-version').textContent = 'v' + RC.VERSION;
     RC.Library.init();
     RC.Player.init();
+    RC.Scan.onRead(recordRead);
+    // Reading cut short, by a locked phone for example, carries on when the app is shown again.
+    const carryOn = () => { if (!document.hidden && RC.Server.on() && RC.Scan.interrupted()) syncServer().catch(err => console.warn(err)); };
+    document.addEventListener('visibilitychange', () => { carryOn(); setTimeout(carryOn, 5000); });
 
     $('btn-refresh').onclick = () => RC.Server.on() ? refreshServer() : connect(RC.Files.canKeep ? 'ready' : 'choose', true);
     $('btn-connect').onclick = () => connect(connectMode, false);
@@ -123,8 +127,8 @@ RC.App = (function () {
   // Puts the last played record in the mini player.
   async function primeLast() {
     if (RC.Player.current() || !S.lastRecord) return;
-    const rec = await RC.DB.get('records', S.lastRecord);
-    if (rec && (!rec.missing || (rec.keep && RC.Server.on()))) RC.Player.prime(rec, await RC.DB.get('state', rec.id));
+    const { rec, state } = await RC.DB.record(S.lastRecord);
+    if (rec && !RC.Player.current() && (!rec.missing || (rec.keep && RC.Server.on()))) RC.Player.prime(rec, state);
   }
 
   // Connecting the media server.
@@ -133,11 +137,11 @@ RC.App = (function () {
   let listing = null;
 
   // Brings the records in line with the media server; resolves to the number new or changed.
-  function syncServer(onProgress) {
+  function syncServer() {
     if (!syncing) {
       listing = RC.Files.connectServer();
       syncing = (async () => {
-        const changed = await RC.Scan.sync(await listing, onProgress);
+        const changed = await RC.Scan.sync(await listing);
         changed.forEach(id => RC.Library.forget(id));
         await tidyCopies();
         return changed.length;
@@ -149,6 +153,27 @@ RC.App = (function () {
       });
     }
     return syncing;
+  }
+
+  // Shows what the background reading finds, once no record is being held or dragged.
+  const fresh = new Set();
+  let showing = 0;
+
+  function recordRead(rec, newCover) {
+    RC.Player.recordRead(rec);
+    RC.Library.redraw(rec.id);
+    if (newCover) fresh.add(rec.id);
+    if (!showing) showing = setTimeout(showRead, 150);
+  }
+
+  async function showRead() {
+    if (RC.Library.isHeld()) { showing = setTimeout(showRead, 300); return; }
+    showing = 0;
+    const ids = Array.from(fresh);
+    fresh.clear();
+    ids.forEach(id => RC.Library.forget(id));
+    await RC.Library.reload();
+    ids.forEach(id => RC.Player.coverChanged(id));
   }
 
   // Resolves once the server has answered with its list of files.
@@ -180,7 +205,7 @@ RC.App = (function () {
     const before = RC.Server.address();
     try {
       await RC.Server.use(address);
-      await syncServer((i, n) => busy('Reading record ' + i + ' of ' + n + '...'));
+      await syncServer();
     } catch (err) {
       console.error(err);
       if (before) await RC.Server.use(before); else await RC.Server.forget();
@@ -196,7 +221,7 @@ RC.App = (function () {
   async function refreshServer() {
     RC.toast('Checking your media server...', 60000);
     try {
-      const n = await syncServer((i, all) => RC.toast('Reading record ' + i + ' of ' + all + '...', 60000));
+      const n = await syncServer();
       RC.toast(updated(n), 2400);
     } catch (err) {
       console.error(err);
@@ -214,6 +239,7 @@ RC.App = (function () {
   }
 
   async function useFolder() {
+    RC.Scan.stop();
     await RC.Server.forget();
     showConnect(await RC.Files.status());
   }
@@ -229,6 +255,7 @@ RC.App = (function () {
   function download(id) {
     if (downloads.has(id)) return;
     const job = { stopped: false };
+    RC.Scan.first(id);
     if (downloads.size) RC.toast('Added to the downloads');
     downloads.set(id, job);
     queue = queue.then(() => fetchRecord(id, job)).catch(err => {
@@ -257,8 +284,7 @@ RC.App = (function () {
     const total = list.reduce((s, e) => s + e.file.size, 0);
     const room = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
     if (room && room.quota && room.quota - room.usage < total) throw new Error('This device does not have enough space for "' + rec.title + '"');
-    rec.keep = true;
-    await RC.DB.put('records', rec);
+    await RC.DB.patch('records', id, x => x && Object.assign(x, { keep: true }));
     askToPersist();
     let done = 0, shown = -1;
     for (const e of list) {
@@ -283,8 +309,7 @@ RC.App = (function () {
     const rec = await RC.DB.get('records', id);
     if (!rec) return;
     if (rec.missing && !confirm('"' + rec.title + '" is no longer on your media server.\n\nRemove the only copy on this device?')) return;
-    delete rec.keep;
-    await RC.DB.put('records', rec);
+    await RC.DB.patch('records', id, x => { if (x) delete x.keep; return x; });
     await tidyCopies();
     await RC.Library.reload();
     await RC.Player.filesChanged();
@@ -298,6 +323,7 @@ RC.App = (function () {
     RC.menu.close();
     const rec = await RC.DB.get('records', id);
     if (!rec) return;
+    RC.Scan.first(id);
     if (opts.paused && RC.Player.current() === id && RC.Player.hasFiles()) { showPlayer(); return; }
     if (!rec.tracks.length) { RC.toast(RC.Server.on() ? 'This mix is empty. Open a record and use + next to a track.' : 'This mix is empty. Add tracks from its menu.'); return; }
     wanted = id;
@@ -379,12 +405,15 @@ RC.App = (function () {
       ],
       buttons: [
         { label: 'Save', primary: true, fn: async v => {
-          rec.title = v.title.trim() || rec.title;
-          if ('artist' in v) rec.artist = v.artist.trim();
-          if ('year' in v) rec.year = v.year.trim();
-          rec.edited = true;
-          await RC.DB.put('records', rec);
-          RC.Player.recordChanged(rec);
+          const now = await RC.DB.patch('records', id, x => {
+            if (!x) return null;
+            x.title = v.title.trim() || x.title;
+            if ('artist' in v) x.artist = v.artist.trim();
+            if ('year' in v) x.year = v.year.trim();
+            x.edited = true;
+            return x;
+          });
+          if (now) RC.Player.recordChanged(now);
           await RC.Library.reload();
         } },
         { label: 'Cancel', fn: () => {} }
@@ -461,7 +490,9 @@ RC.App = (function () {
   }
 
   // Merges a file of listening data; with onlyId, only that record is touched.
-  async function importData(file, onlyId) {
+  function importData(file, onlyId) { return RC.Scan.exclusive(() => mergeFile(file, onlyId)); }
+
+  async function mergeFile(file, onlyId) {
     importFor = null;
     let data;
     try { data = JSON.parse(await file.text()); } catch (e) { RC.toast('That file is not RecordCollection listening data'); return; }
@@ -532,14 +563,15 @@ RC.App = (function () {
       x.order = i;
       if (e && inFile) { if (e.place) x.place = e.place; else delete x.place; }
     });
-    await RC.DB.putMany('records', records);
+    await RC.DB.putFields('records', records, ['order', 'place']);
   }
 
   // Newest position wins; bookmarks from both sides are kept.
   async function mergeEntry(local, entry) {
     if (!entry.state) return;
     const mine = (await RC.DB.get('state', local.id)) || { id: local.id, position: null, bookmarks: [] };
-    const theirs = entry.state;
+    const move = RC.Scan.mover(entry.tracks || [], local.tracks, i => i);
+    const theirs = RC.Scan.moveMarks(entry.state, move);
     const newest = [mine, theirs].sort((a, b) => ((b.position && b.position.updatedAt) || 0) - ((a.position && a.position.updatedAt) || 0))[0];
     const marks = new Map();
     for (const b of (mine.bookmarks || []).concat(theirs.bookmarks || [])) {
@@ -583,6 +615,7 @@ RC.App = (function () {
     const lines = ['RecordCollection ' + RC.VERSION + '.'];
     if (RC.Server.on()) lines.push('Media server: ' + RC.Server.host() + (RC.Server.isReachable() ? '.' : ' (not reachable).'));
     else if (RC.Files.rootName()) lines.push('Playing from "' + RC.Files.rootName() + '".');
+    if (RC.Scan.left()) lines.push('Reading track details: ' + RC.Scan.left() + (RC.Scan.left() === 1 ? ' record' : ' records') + ' to go.');
     const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     if (RC.Files.iOS && !standalone) lines.push('To install: tap Share, then Add to Home Screen.');
     info.textContent = lines.join(' ');
