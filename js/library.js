@@ -46,7 +46,7 @@ RC.Library = (function () {
     gridEl.addEventListener('keydown', e => {
       const node = e.target.closest && e.target.closest('.rec');
       if (!node) return;
-      if (e.key === 'Enter') RC.App.play(node.dataset.id);
+      if (e.key === 'Enter') RC.App.play(node.dataset.id, { paused: true });
       else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
         e.preventDefault();
         const r = node.getBoundingClientRect();
@@ -426,7 +426,7 @@ RC.Library = (function () {
     return parts.join(', ') + '. In ' + (r.key.indexOf('/') < 0 && /\.[a-z0-9]+$/i.test(r.key) ? 'the top folder' : '"' + r.key + '"') + '.';
   }
 
-  // Pointer handling: tap plays, drag moves, long-press opens the menu.
+  // Pointer handling: tap opens, drag moves, long-press opens the menu.
 
   function onClick(e) {
     if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
@@ -437,7 +437,7 @@ RC.Library = (function () {
       return;
     }
     if (editing) RC.App.pickCover(n.dataset.id);
-    else RC.App.play(n.dataset.id);
+    else RC.App.play(n.dataset.id, { paused: true });
   }
 
   function onContextMenu(e) {

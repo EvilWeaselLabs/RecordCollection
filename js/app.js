@@ -298,7 +298,7 @@ RC.App = (function () {
     RC.menu.close();
     const rec = await RC.DB.get('records', id);
     if (!rec) return;
-    if (!opts.stay && RC.Player.current() === id && RC.Player.hasFiles() && !opts.fromStart) { showPlayer(); return; }
+    if (opts.paused && RC.Player.current() === id && RC.Player.hasFiles()) { showPlayer(); return; }
     if (!rec.tracks.length) { RC.toast(RC.Server.on() ? 'This mix is empty. Open a record and use + next to a track.' : 'This mix is empty. Add tracks from its menu.'); return; }
     wanted = id;
     if (RC.Server.on()) {

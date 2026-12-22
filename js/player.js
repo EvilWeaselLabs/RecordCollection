@@ -88,6 +88,7 @@ RC.Player = (function () {
 
     $('mini-open').onclick = () => { if (rec) RC.App.showPlayer(); };
     $('mini-play').onclick = () => { if (files) toggle(); else if (rec) RC.App.play(rec.id, { stay: true }); };
+    $('mini-prev').onclick = () => { if (files) prev(); };
     $('mini-next').onclick = () => { if (files) next(); };
 
     document.addEventListener('keydown', onKey);
@@ -131,7 +132,7 @@ RC.Player = (function () {
       if (S.shuffle && !st.position) start.track = order[0];
       if (opts.at) start = opts.at;
       paintRecord();
-      await load(start.track, start.time, true);
+      await load(start.track, start.time, !opts.paused);
     } else if (opts.at) {
       jumpTo(opts.at.track, opts.at.time);
     } else if (audio.paused) {
@@ -173,6 +174,7 @@ RC.Player = (function () {
     showTimes(time || 0);
     updateMetadata();
     if (autoplay) play();
+    else onPlayState();
     save();
   }
 
