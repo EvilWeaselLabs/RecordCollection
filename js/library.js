@@ -31,6 +31,7 @@ RC.Library = (function () {
 
   function init() {
     applySpin();
+    applyFont();
     libEl = document.getElementById('library');
     gridEl = document.getElementById('records');
     emptyEl = document.getElementById('empty');
@@ -362,6 +363,8 @@ RC.Library = (function () {
 
   function applySpin() { document.body.classList.toggle('no-spin', !S.spinRecord); }
 
+  function applyFont() { document.documentElement.classList.toggle('font-serif', S.font === 'serif'); }
+
   function openViewMenu(anchor) {
     const el = RC.menu.open([], anchor);
     if (!el) return;
@@ -373,6 +376,8 @@ RC.Library = (function () {
           SIZES.map(([id, label]) => h('button', { class: size() === id ? 'on' : '', text: label, onclick: () => { S.libSize = id; S.save(); render(); fill(); } }))],
         mode() !== 'shelf' && [h('div', { class: 'popover-sep' }),
           h('button', { class: S.libText ? 'on' : '', text: 'Show titles', onclick: () => { S.libText = !S.libText; S.save(); render(); fill(); } })],
+        h('div', { class: 'popover-sep' }), h('div', { class: 'popover-title', text: 'Font' }),
+        [['sans', 'Sans'], ['serif', 'Serif']].map(([id, label]) => h('button', { class: S.font === id ? 'on' : '', text: label, onclick: () => { S.font = id; S.save(); applyFont(); fill(); } })),
         h('div', { class: 'popover-sep' }),
         h('button', { class: S.spinRecord ? 'on' : '', text: 'Spin while playing', onclick: () => { S.spinRecord = !S.spinRecord; S.save(); applySpin(); fill(); } })
       );

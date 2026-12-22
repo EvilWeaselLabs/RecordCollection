@@ -5,8 +5,8 @@
   --faint: #26241f;
   --panel: rgba(12, 12, 11, 0.88);
   --panel-solid: #0c0c0b;
-  --body-font: "Iowan Old Style", "Palatino", "Palatino Linotype", Georgia, serif;
   --ui-font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+  --body-font: var(--ui-font);
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -14,6 +14,7 @@
   color-scheme: dark;
   --spin: 1.8s;
 }
+:root.font-serif { --body-font: "Iowan Old Style", "Palatino", "Palatino Linotype", Georgia, serif; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
@@ -320,10 +321,10 @@ body.listening #mini { display: none; }
 }
 .pl-top, .pl-main { position: relative; z-index: 1; }
 .pl-top {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: flex-start; gap: 6px;
   padding: calc(var(--safe-t) + 12px) calc(var(--safe-r) + 10px) 0 calc(var(--safe-l) + 10px);
 }
-.pl-head { flex: 1; min-width: 0; text-align: center; }
+.pl-head { flex: 1; min-width: 0; padding-top: 15px; text-align: center; }
 #pl-record-title { font: 600 13px var(--ui-font); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pl-record-artist { margin-top: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-main {
