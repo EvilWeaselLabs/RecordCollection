@@ -14,7 +14,6 @@ A small offline player for albums, EPs and audiobooks. Plain HTML, CSS and JavaS
 - Tap a record to open it on the turntable, paused where you left off; Play in its menu starts it straight away. Opening another record stops the one playing. The mini player on the home screen has previous, play and next. Spin while playing, in the grid button's menu, turns the label with the music (faster at higher speeds); it is off to start with.
 - Playback: play and pause, previous and next, back 15 seconds and forward 30, scrubbing, shuffle, repeat (record or track), speed from 0.5x to 3x with pitch kept, a sleep timer (minutes, end of chapter or end of track, with a short fade), and volume on a laptop. Lock screen, headphone and keyboard media keys work through the system's media controls.
 - On an iPhone, iOS freezes a paused home-screen app within seconds, and Play on the lock screen may then make no sound ([WebKit bug 243258](https://bugs.webkit.org/show_bug.cgi?id=243258)). Opening the app within two minutes of that Play starts the sound again.
-- Tapping the player on an iPhone's lock screen can open a different home-screen app ([WebKit bug 267810](https://bugs.webkit.org/show_bug.cgi?id=267810)). The `id` in `manifest.webmanifest` works around it and has to stay a bare name with no slash. iOS reads it only when the app is added to the Home Screen.
 - Chapters: audiobooks with chapter marks (M4B and M4A chapter tracks, Nero chapters, MP3 ID3 CHAP frames, Vorbis CHAPTER tags) show their chapters under the track. Previous and next move by chapter inside such a file.
 - Bookmarks: per record, with an optional note. The list in the Tracks and Bookmarks panel jumps straight to each one.
 - Where you left off: every record keeps its own track, position and speed. The last record is ready in the mini player the next time the app opens.
@@ -94,6 +93,20 @@ With each change, bump `RC.VERSION` in `js/util.js` and `CACHE` in `sw.js`; devi
 | `js/app.js` | Start-up, connecting, refresh, covers, export and import |
 | `sw.js` | Offline cache for the app files |
 | `tools/make_icons.py` | Regenerates the PNG icons in `icons/` |
+
+## Known issues
+
+Both happen on an iPhone when Bookcase, hosted at the same address, is also on the Home Screen. Neither is fixed.
+
+- Tapping the player on the lock screen opens Bookcase instead of this app. It matches [WebKit bug 267810](https://bugs.webkit.org/show_bug.cgi?id=267810).
+- Closing Bookcase stops the music playing here. The cause is not known; iOS may be treating the sound as Bookcase's. Leaving Bookcase open in the background should avoid it.
+
+Tried without success: the workaround from that bug report, a bare `id` in `manifest.webmanifest` with the app deleted and added to the Home Screen again (2.17 here, 2.8 in Bookcase).
+
+Still to try:
+
+- Hosting this app at a separate address. Someone in the bug report saw the lock screen problem with apps on different subdomains, so this may not be enough.
+- A native iOS wrapper around the same code. It would be an app of its own to iOS, which should fix both, and possibly the lock screen Play problem above.
 
 ## Media server
 
