@@ -31,7 +31,7 @@ RC.Tags = (function () {
   function num(s) { const n = parseInt(String(s || ''), 10); return isFinite(n) && n > 0 ? n : 0; }
 
   async function read(file) {
-    const out = { title: '', artist: '', album: '', albumArtist: '', year: '', track: 0, disc: 0, genre: '', picture: null, chapters: [] };
+    const out = { title: '', artist: '', album: '', albumArtist: '', year: '', track: 0, disc: 0, genre: '', picture: null, duration: 0, chapters: [] };
     const head = await bytes(file, 0, 12);
     try {
       if (latin1(head, 0, 3) === 'ID3') {
@@ -50,6 +50,7 @@ RC.Tags = (function () {
       }
       if (!out.title && /\.mp3$/i.test(file.name)) await id3v1(file, out);
     } catch (err) {
+      if (err.offline) throw err;
       console.warn('Could not read tags from', file.name, err);
     }
     out.chapters = out.chapters.filter(c => isFinite(c.start)).sort((a, b) => a.start - b.start);
@@ -352,6 +353,13 @@ RC.Tags = (function () {
     if (!moov) return;
     const root = { s: 8, e: moov.length };
     const b = moov;
+    const mvhd = child(b, root, 'mvhd');
+    if (mvhd) {
+      const long = b[mvhd.s] === 1;
+      const scale = u32(b, mvhd.s + (long ? 20 : 12));
+      const length = long ? u64(b, mvhd.s + 24) : u32(b, mvhd.s + 16);
+      if (scale && length < 0xffffffff) out.duration = length / scale;
+    }
     const udta = child(b, root, 'udta');
     let meta = child(b, udta, 'meta');
     if (meta) {

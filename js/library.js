@@ -71,7 +71,7 @@ RC.Library = (function () {
   }
 
   async function reload() {
-    records = (await RC.DB.all('records')).filter(r => !r.missing && r.kind).sort((a, b) => a.order - b.order);
+    records = (await RC.DB.all('records')).filter(r => r.kind && (!r.missing || (RC.Server.on() && r.keep && r.tracks.some(RC.Files.copyOf)))).sort((a, b) => a.order - b.order);
     states = new Map((await RC.DB.all('state')).map(s => [s.id, s]));
     if (records.some(r => !coverChecked.has(r.id))) {
       for (const c of await RC.DB.all('covers')) if (!coverChecked.has(c.id)) setCoverUrl(c);
@@ -96,6 +96,15 @@ RC.Library = (function () {
     else { if (coverUrls.has(id)) URL.revokeObjectURL(coverUrls.get(id)); coverUrls.delete(id); customIds.delete(id); }
     for (const k of Array.from(nodes.keys())) if (k.endsWith('|' + id)) nodes.delete(k);
     render();
+  }
+
+  // Has a record's cover read again on the next reload.
+  function forget(id) {
+    if (coverUrls.has(id)) URL.revokeObjectURL(coverUrls.get(id));
+    coverUrls.delete(id);
+    customIds.delete(id);
+    coverChecked.delete(id);
+    for (const k of Array.from(nodes.keys())) if (k.endsWith('|' + id)) nodes.delete(k);
   }
 
   function coverUrl(id) { return coverUrls.get(id) || null; }
@@ -147,6 +156,7 @@ RC.Library = (function () {
     layoutKey = currentKey();
     const kids = isRows() ? renderRows() : records.map(r => node(r, m));
     gridEl.replaceChildren(...kids);
+    libEl.classList.toggle('unreachable', RC.Server.on() && !RC.Server.isReachable());
     emptyEl.hidden = records.length > 0;
     const live = new Set(records.map(r => r.id));
     for (const k of Array.from(nodes.keys())) if (!live.has(k.split('|')[1])) nodes.delete(k);
@@ -250,6 +260,7 @@ RC.Library = (function () {
     let n = nodes.get(key);
     if (!n) { n = build(r, m); nodes.set(key, n); }
     else refresh(n, r);
+    n.classList.toggle('away', isAway(r));
     return n;
   }
 
@@ -292,6 +303,10 @@ RC.Library = (function () {
       h('div', { class: 'disc-label', style: url ? 'background-image:url("' + url + '")' : '--hue:' + hue(r) }));
   }
 
+  // Shown on a record with tracks on the media server that are not on this device.
+  function awayMark() { return h('span', { class: 'away-mark', html: RC.icon('download') }); }
+  function isAway(r) { return RC.Server.on() && r.tracks.some(t => !RC.Files.copyOf(t)); }
+
   function removeBtn(r) {
     if (r.kind !== 'mix') return null;
     return h('button', {
@@ -307,7 +322,8 @@ RC.Library = (function () {
         h('div', { class: 'spine-body' },
           url ? h('img', { class: 'spine-art', src: url, alt: '', draggable: 'false' }) : h('div', { class: 'spine-art gen-art' }),
           h('span', { class: 'spine-title rec-title', text: r.title }),
-          h('span', { class: 'spine-artist rec-artist', text: r.artist || '' })),
+          h('span', { class: 'spine-artist rec-artist', text: r.artist || '' }),
+          awayMark()),
         removeBtn(r));
     }
     const meta = h('div', { class: m === 'crate' ? 'slide-meta' : 'tile-meta' },
@@ -320,6 +336,7 @@ RC.Library = (function () {
       h('div', { class: 'record' },
         discEl(r),
         sleeveEl(r),
+        awayMark(),
         removeBtn(r)),
       meta);
   }
@@ -374,11 +391,15 @@ RC.Library = (function () {
       h('div', { class: 'popover-title', text: r.title }),
       r.tracks.length && RC.menuItem(started ? 'Continue' : 'Play', () => RC.App.play(id)),
       started && RC.menuItem('Play from the start', () => RC.App.play(id, { fromStart: true })),
+      RC.App.isDownloading(id) ? RC.menuItem('Stop downloading', () => RC.App.stopDownload(id))
+        : isAway(r) ? RC.menuItem(r.tracks.some(RC.Files.copyOf) ? 'Download the rest' : 'Download', () => RC.App.download(id))
+          : RC.Server.on() && r.tracks.some(RC.Files.outdated) && RC.menuItem('Download the newer version', () => RC.App.download(id)),
+      r.keep && !RC.App.isDownloading(id) && RC.menuItem('Remove download', () => RC.App.removeDownload(id)),
       h('div', { class: 'popover-sep' }),
       RC.menuItem(mix ? 'Rename' : 'Edit details', () => RC.App.editDetails(id)),
       RC.menuItem('Choose cover', () => RC.App.pickCover(id)),
       customIds.has(id) && coverUrls.has(id) && RC.menuItem(mix ? 'Remove cover' : 'Restore original cover', () => RC.App.restoreCover(id)),
-      mix && RC.menuItem('Add tracks from files', () => RC.Mixes.addFiles(id)),
+      mix && !RC.Server.on() && RC.menuItem('Add tracks from files', () => RC.Mixes.addFiles(id)),
       r.tracks.length && RC.menuItem(mix ? 'Add all to another mix' : 'Add to a mix', () => RC.Mixes.addTracksFrom(id, null, at)),
       h('div', { class: 'popover-sep' }),
       RC.menuItem('Export listening data', () => RC.App.exportData(id)),
@@ -393,6 +414,10 @@ RC.Library = (function () {
     const parts = [r.tracks.length + (r.tracks.length === 1 ? ' track' : ' tracks')];
     if (r.duration) parts.push(RC.longTime(r.duration));
     if (marks) parts.push(marks + (marks === 1 ? ' bookmark' : ' bookmarks'));
+    if (RC.Server.on() && r.tracks.length) {
+      parts.push(Math.max(1, Math.round(r.tracks.reduce((s, t) => s + (t.size || 0), 0) / 1e6)) + ' MB');
+      parts.push(isAway(r) ? 'on your media server' : 'on this device');
+    }
     if (r.kind === 'mix') {
       const gone = RC.Mixes.missing(r);
       if (gone) parts.push(gone + ' not in the collection');
@@ -566,5 +591,5 @@ RC.Library = (function () {
     await RC.DB.putMany('records', records);
   }
 
-  return { init, reload, render, coverChanged, coverUrl, hasCustomCover, setEditing, setPlaying, updateState, openViewMenu, recordMenu, hue };
+  return { init, reload, render, forget, coverChanged, coverUrl, hasCustomCover, setEditing, setPlaying, updateState, openViewMenu, recordMenu, hue };
 })();

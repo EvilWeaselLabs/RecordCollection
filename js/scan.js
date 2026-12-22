@@ -1,6 +1,6 @@
 'use strict';
 
-// Turns the collection folder into records: each folder of audio is one record, disc folders join their parent,
+// Turns the collection into records: each folder of audio is one record, disc folders join their parent,
 // and audio files at the top level are records of their own. Unchanged records are not read again.
 RC.Scan = (function () {
   const DISC = /^(cd|disc|disk|side|part)\s*[-_.]?\s*(\d+)\b/i;
@@ -8,7 +8,7 @@ RC.Scan = (function () {
   function probe(file) {
     return new Promise(resolve => {
       const a = new Audio();
-      const u = URL.createObjectURL(file);
+      const u = RC.Files.urlFor(file);
       let done = false;
       const fin = v => {
         if (done) return;
@@ -67,12 +67,15 @@ RC.Scan = (function () {
   }
 
   function signature(g) {
-    return RC.hash(RC.Tags.VERSION + '|' + g.audio.map(e => e.path + ':' + e.file.size).sort().join('|'));
+    return RC.hash(RC.Tags.VERSION + '|' + g.audio.map(e => e.path + ':' + e.file.size + (e.file.remote ? ':' + e.file.lastModified : '')).sort().join('|'));
   }
 
   // Reads one track's tags and length.
   async function readTrack(e) {
-    const [tags, duration] = await Promise.all([RC.Tags.read(e.file), probe(e.file)]);
+    const tags = await RC.Tags.read(e.file);
+    const duration = tags.duration || await probe(e.file);
+    // No length from the server can mean the connection dropped, which this read reports.
+    if (!duration && e.file.remote) await e.file.part(0, 1);
     const chapters = tags.chapters.filter(c => !duration || c.start < duration);
     return {
       tags,
@@ -85,7 +88,9 @@ RC.Scan = (function () {
 
   async function build(g) {
     const rows = [];
-    for (const e of g.audio) rows.push(Object.assign({ e }, await readTrack(e)));
+    const queue = g.audio.slice();
+    const work = async () => { while (queue.length) { const e = queue.shift(); rows.push(Object.assign({ e }, await readTrack(e))); } };
+    await Promise.all(Array.from({ length: g.audio[0].file.remote ? 6 : 1 }, work));
     rows.sort((a, b) => (a.tags.disc || a.e.disc || 1) - (b.tags.disc || b.e.disc || 1) || (a.tags.track || 9999) - (b.tags.track || 9999) || RC.natural(a.e.path, b.e.path));
     const single = rows.length === 1;
     const artists = new Set(rows.map(r => r.tags.artist).filter(Boolean));
@@ -103,37 +108,66 @@ RC.Scan = (function () {
       if (pic) cover = await RC.shrinkImage(new Blob([pic.tags.picture.data], { type: pic.tags.picture.type }));
       else if (g.images.length) {
         const best = g.images.find(e => /(^|\/)(cover|folder|front)\.[a-z]+$/i.test(e.path)) || g.images.slice().sort((a, b) => b.file.size - a.file.size)[0];
-        cover = await RC.shrinkImage(best.file);
+        cover = await RC.shrinkImage(best.file.remote ? await best.file.blob() : best.file);
       }
-    } catch (e) { cover = null; }
+    } catch (e) { if (e.offline) throw e; cover = null; }
     return { rec, cover };
   }
 
-  // Brings the stored records in line with the folder; returns how many records are new or changed.
+  function tracksKey(tracks) { return tracks.map(t => baseOf(t.path).toLowerCase() + ':' + t.size).sort().join('|'); }
+
+  // Moves an old record's listening data, chosen cover and place to the record that replaces it.
+  async function handOver(old, target) {
+    const last = RC.settings.lastRecord === old.id;
+    if (RC.Player.current() === old.id) { await RC.Player.save(true); RC.Player.eject(old.id); }
+    const st = await RC.DB.get('state', old.id);
+    if (st && !(await RC.DB.get('state', target.id))) await RC.DB.put('state', Object.assign(st, { id: target.id }));
+    const cv = await RC.DB.get('covers', old.id);
+    if (cv && cv.custom) await RC.DB.put('covers', Object.assign(cv, { id: target.id }));
+    await RC.DB.removeRecord(old.id);
+    if (last) { RC.settings.lastRecord = target.id; RC.settings.save(); }
+  }
+
+  // Brings the stored records in line with the collection; returns the ids of records that are new or changed.
   async function sync(entries, onProgress) {
     const groups = group(entries);
     const all = await RC.DB.all('records');
     const byId = new Map(all.map(r => [r.id, r]));
     let order = all.reduce((mx, r) => Math.max(mx, r.order || 0), -1) + 1;
     const seen = new Set();
+    const removed = new Set();
+    const present = new Set(groups.map(g => 'f' + RC.hash(g.key.toLowerCase())));
+    // Records whose folder is gone, to match with a new folder that holds the same files.
+    const spare = new Map(all.filter(r => r.kind === 'folder' && !present.has(r.id)).map(r => [tracksKey(r.tracks), r]));
     const todo = [];
     for (const g of groups) {
       const id = 'f' + RC.hash(g.key.toLowerCase());
       seen.add(id);
       const ex = byId.get(id);
       if (ex && ex.sig === signature(g)) {
-        if (ex.missing) { ex.missing = false; await RC.DB.put('records', ex); }
+        if (ex.missing) await RC.DB.put('records', Object.assign(await RC.DB.get('records', id), { missing: false }));
       } else todo.push(g);
     }
     for (let i = 0; i < todo.length; i++) {
       onProgress && onProgress(i + 1, todo.length);
       const { rec, cover } = await build(todo[i]);
-      const ex = byId.get(rec.id);
+      const moved = byId.has(rec.id) ? null : spare.get(tracksKey(rec.tracks));
+      const ex = await RC.DB.get('records', rec.id) || moved;
       rec.order = ex ? ex.order : order++;
       rec.addedAt = ex ? ex.addedAt : Date.now();
       if (ex && ex.place) rec.place = ex.place;
+      if (ex && ex.keep) rec.keep = true;
       if (ex && ex.edited) Object.assign(rec, { title: ex.title, artist: ex.artist, year: ex.year, edited: true });
       await RC.DB.put('records', rec);
+      if (moved) {
+        spare.delete(tracksKey(rec.tracks));
+        removed.add(moved.id);
+        await handOver(moved, rec);
+        for (const t of moved.tracks) {
+          const to = rec.tracks.find(x => x.size === t.size && baseOf(x.path).toLowerCase() === baseOf(t.path).toLowerCase());
+          if (to) await RC.Files.moveCopy(t.path, to.path);
+        }
+      }
       const old = await RC.DB.get('covers', rec.id);
       if (cover) {
         const orig = { buf: cover.buf, type: cover.type };
@@ -141,10 +175,27 @@ RC.Scan = (function () {
       } else if (old && !old.custom) await RC.DB.del('covers', rec.id);
     }
     for (const r of all) {
-      if (r.kind === 'folder' && !seen.has(r.id) && !r.missing) { r.missing = true; await RC.DB.put('records', r); }
+      if (r.kind === 'folder' && !seen.has(r.id) && !removed.has(r.id) && !r.missing) {
+        const rec = await RC.DB.get('records', r.id);
+        if (rec) await RC.DB.put('records', Object.assign(rec, { missing: true }));
+      }
     }
     await migrate();
-    return todo.length;
+    await followMixes();
+    return todo.map(g => 'f' + RC.hash(g.key.toLowerCase()));
+  }
+
+  // Points mix tracks at files that have moved, so they are still known with no connection.
+  async function followMixes() {
+    for (const mix of await RC.DB.all('records')) {
+      if (mix.kind !== 'mix') continue;
+      let changed = false;
+      for (const t of mix.tracks) {
+        const e = RC.Files.find(t);
+        if (e && e.path !== t.path && e.file.size === t.size) { t.path = e.path; changed = true; }
+      }
+      if (changed) await RC.DB.put('records', mix);
+    }
   }
 
   // Version 1 records were added by hand: ones that match a folder hand their listening data over, the rest become mixes.
@@ -152,19 +203,13 @@ RC.Scan = (function () {
     const all = await RC.DB.all('records');
     const olds = all.filter(r => !r.kind);
     if (!olds.length) return;
-    const setKey = r => r.tracks.map(t => baseOf(t.path).toLowerCase() + ':' + t.size).sort().join('|');
-    const folders = new Map(all.filter(r => r.kind === 'folder').map(r => [setKey(r), r]));
+    const folders = new Map(all.filter(r => r.kind === 'folder').map(r => [tracksKey(r.tracks), r]));
     for (const old of olds) {
-      const target = folders.get(setKey(old));
+      const target = folders.get(tracksKey(old.tracks));
       if (target) {
-        const st = await RC.DB.get('state', old.id);
-        if (st && !(await RC.DB.get('state', target.id))) await RC.DB.put('state', Object.assign(st, { id: target.id }));
-        const cv = await RC.DB.get('covers', old.id);
-        if (cv && cv.custom) await RC.DB.put('covers', Object.assign(cv, { id: target.id }));
         target.order = old.order;
         await RC.DB.put('records', target);
-        await RC.DB.removeRecord(old.id);
-        if (RC.settings.lastRecord === old.id) { RC.settings.lastRecord = target.id; RC.settings.save(); }
+        await handOver(old, target);
       } else {
         old.kind = 'mix';
         old.tracks = old.tracks.map(t => { const e = RC.Files.find(t); return e ? Object.assign(t, { path: e.path }) : t; });
@@ -173,7 +218,7 @@ RC.Scan = (function () {
         await RC.DB.put('records', old);
       }
     }
-    for (const l of await RC.DB.all('links')) if (l.id !== 'collection') await RC.DB.del('links', l.id);
+    for (const l of await RC.DB.all('links')) if (l.id !== 'collection' && l.id !== 'server') await RC.DB.del('links', l.id);
     await RC.DB.clear('copies');
   }
 

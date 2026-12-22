@@ -1,6 +1,6 @@
 'use strict';
 
-// Mixes: records made by hand from tracks anywhere in the collection, stored as references and never copied.
+// Mixes: records made by hand from tracks anywhere in the collection, stored as references.
 RC.Mixes = (function () {
   const h = RC.h;
 
@@ -99,7 +99,10 @@ RC.Mixes = (function () {
   }
 
   // Tracks of a mix the collection no longer has.
-  function missing(rec) { return rec.tracks.filter(t => !RC.Files.find(t)).length; }
+  function missing(rec) {
+    if (RC.Server.on() && !RC.Server.isReachable()) return 0;
+    return rec.tracks.filter(t => !RC.Files.find(t) && !RC.Files.copyOf(t)).length;
+  }
 
   return { create, append, move, removeTrack, choose, addTracksFrom, addFiles, missing };
 })();

@@ -26,6 +26,12 @@
   <p id="connect-text" class="empty-sub"></p>
   <button id="btn-connect" class="pill-btn">Choose your music folder</button>
   <button id="btn-connect-other" class="text-btn" hidden>Choose a different folder</button>
+  <button id="btn-connect-server" class="text-btn">Use a media server</button>
+  <form id="server-form" hidden>
+    <input id="server-address" type="text" inputmode="url" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="name.network.ts.net" aria-label="Media server address">
+    <button class="pill-btn">Connect</button>
+    <button id="btn-server-cancel" type="button" class="text-btn">Use a music folder instead</button>
+  </form>
   <p id="connect-busy" class="connect-busy" hidden></p>
 </section>
 
@@ -122,6 +128,7 @@
 <script src="js/db.js"></script>
 <script src="js/tags.js"></script>
 <script src="js/files.js"></script>
+<script src="js/server.js"></script>
 <script src="js/scan.js"></script>
 <script src="js/mixes.js"></script>
 <script src="js/library.js"></script>

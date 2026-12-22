@@ -1,7 +1,7 @@
 'use strict';
 window.RC = window.RC || {};
 
-RC.VERSION = '2.13';
+RC.VERSION = '2.14';
 
 // Small DOM builder: h('div', {class: 'x', onclick: fn}, child, 'text').
 RC.h = function (tag, props, ...kids) {
@@ -33,6 +33,7 @@ RC.ICONS = {
   dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   down: '<path d="M5 9l7 7 7-7"/>',
   up: '<path d="M5 15l7-7 7 7"/>',
+  download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M20 3.5v4h-4"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
   bookmark: '<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/>',
@@ -59,8 +60,10 @@ RC.icon = function (name, size) {
 
 RC.toast = (function () {
   let timer = 0;
-  return function (msg, ms) {
+  return function (msg, ms, isError) {
     const el = document.getElementById('toast');
+    if (!msg) { clearTimeout(timer); el.classList.remove('show'); el.hidden = true; return; }
+    el.classList.toggle('error', !!isError);
     el.textContent = msg;
     el.hidden = false;
     requestAnimationFrame(() => el.classList.add('show'));
@@ -71,6 +74,8 @@ RC.toast = (function () {
     }, ms || 2600);
   };
 })();
+
+RC.toastError = function (msg, ms) { RC.toast(msg, ms || 5000, true); };
 
 // FNV-1a 32-bit, as hex.
 RC.hash = function (str) {

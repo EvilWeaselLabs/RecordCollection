@@ -5,7 +5,8 @@ A small offline player for albums, EPs and audiobooks. Plain HTML, CSS and JavaS
 - The collection is one music folder. Each folder of audio inside it becomes a record (disc folders such as "CD 1" and "CD 2" join their parent), and each audio file at the top level is a record of its own. Records are not added or removed by hand: the app shows what is in the folder.
 - Connect: every time the app opens it shows Connect your collection until the music folder is connected. Nothing is shown before that.
 - Refresh (top right) reads the folder again: new folders appear, changed ones are updated, and records whose folder has gone are hidden (their listening data is kept in case the folder comes back).
-- Mixes: records you put together from tracks anywhere in the collection, for example "SummerJamz". Make one from the "..." menu, then add to it with + next to any track in a record's track list, "Add to a mix" in a record's menu, or "Add tracks from files" in the mix's own menu. In a mix's track list, Edit moves and removes tracks. A mix is marked Mix on the home screen; Edit shows a delete button on mixes only. Mixes hold only where each track is, so they play from the collection and copy nothing.
+- Media server (optional, instead of a folder): the collection can live on a private server. The app opens straight on the shelf with every record and its cover. Tap a record to play it from the server, or choose Download in its menu to store its tracks on the device and play it with no connection. A download mark shows on records that are not fully on the device; they fade when the server cannot be reached. Downloads run one record at a time while the app is open, and Stop downloading keeps the finished tracks. Remove download frees the space and keeps the record on the shelf. Mixes download the same way and share tracks with the records they came from.
+- Mixes: records you put together from tracks anywhere in the collection, for example "SummerJamz". Make one from the "..." menu, then add to it with + next to any track in a record's track list, "Add to a mix" in a record's menu, or, with a music folder, "Add tracks from files" in the mix's own menu. In a mix's track list, Edit moves and removes tracks. A mix is marked Mix on the home screen; Edit shows a delete button on mixes only. Mixes hold only where each track is, so they play from the collection.
 - Home screen views (grid button, top right): sleeves with the vinyl peeking out (the default), spines on a shelf (thickness from playing time), and a crate to flip through one at a time. Sleeves and shelf come in Small, Medium and Large.
 - Drag to move records: mouse drag on a laptop, press and hold then drag on a phone. In sleeves and on the shelf a record can go on any row and in any spot along it, gaps included; dropping on another sleeve swaps the two, and an empty row appears below the last one while dragging. Each of these views keeps its own arrangement. The crate keeps them in one line.
 - Record menu: right-click a record, or press and hold without moving on a phone. Play or continue, play from the start, edit details (kept through a refresh), choose or restore the cover, add to a mix, and export, import or clear that record's listening data. Mixes also have Rename, Add tracks from files and Delete mix.
@@ -39,12 +40,14 @@ Whatever the browser can play: MP3, AAC and ALAC in M4A, M4B, FLAC, WAV, AIFF, O
 
 ## Where things are stored
 
-Your audio files are not copied. The collection stores only the details: titles, track list, playing times, a small cover image, positions, speeds and bookmarks.
+With a music folder, your audio files are not copied. With a media server, only the records you download are copied to the device. Besides those, the collection stores only the details: titles, track list, playing times, a small cover image, positions, speeds and bookmarks.
 
 How the music folder is reached again depends on the browser:
 
 - Chrome and Edge on a laptop remember the folder. When the app opens, Connect asks the browser for permission to read it again with one tap (choose "Allow on every visit" to connect straight away). Refresh reads it again; "Choose a different music folder" in the "..." menu changes it.
 - Safari (Mac and iPhone) and Firefox cannot remember a folder after the app closes; no web page can. Connect asks you to choose the music folder each time the app opens, and Refresh chooses it again. Records, positions, bookmarks and mixes are kept: choosing the folder only gives the app the audio again.
+
+With a media server, choose Use a media server on the Connect screen and type its address once. The address is stored on that device only. The app checks the server each time it opens and when you tap Refresh. The first connection reads the tags of every track, which can take a few minutes for a large collection; if it is interrupted, connecting again carries on from the last finished record. A download stays when its files change or go from the server; when they have changed, the record's menu offers the newer version. If the connection drops while a track is playing from the server, it pauses and Play carries on from the same spot.
 
 Mix tracks are found by their place in the folder, then by name and size, so a mix keeps working when the collection is reorganised. A track that cannot be found is skipped with a message and shown faded in the track list.
 
@@ -65,7 +68,7 @@ Folder links need Chrome or Edge, and an http(s) address rather than a file open
 
 1. Put this folder on any static HTTPS host such as GitHub Pages. It contains only the app code, no audio and no personal data.
 2. Open the address in Safari, tap Share, then Add to Home Screen.
-3. Launch it from the Home Screen icon and choose your music folder. Choosing a folder needs iOS 18.4 or later. Audio files must be downloaded to the iPhone (On My iPhone, or downloaded in iCloud Drive) to play offline.
+3. Launch it from the Home Screen icon and choose your music folder, or use a media server. Choosing a folder needs iOS 18.4 or later. Audio files must be downloaded to the iPhone (On My iPhone, or downloaded in iCloud Drive) to play offline.
 
 ## Updates
 
@@ -81,10 +84,18 @@ With each change, bump `RC.VERSION` in `js/util.js` and `CACHE` in `sw.js`; devi
 | `js/db.js` | IndexedDB storage |
 | `js/tags.js` | Reads tags, cover art and chapters from audio files |
 | `js/files.js` | Connecting the music folder and finding tracks in it |
-| `js/scan.js` | Turns the folder into records and keeps them up to date |
+| `js/server.js` | Listing, playing and downloading tracks from a media server |
+| `js/scan.js` | Turns the collection into records and keeps them up to date |
 | `js/mixes.js` | Making and editing mixes |
 | `js/library.js` | Home screen views and drag to reorder |
 | `js/player.js` | Playback, turntable view, mini player, bookmarks, sleep timer |
 | `js/app.js` | Start-up, connecting, refresh, covers, export and import |
 | `sw.js` | Offline cache for the app files |
 | `tools/make_icons.py` | Regenerates the PNG icons in `icons/` |
+
+## Media server
+
+Any server works if it answers over HTTPS (a page served over HTTPS cannot read from plain HTTP), allows this app's address with CORS, and provides:
+
+- `GET /recordcollection`: `{"files": [{"path": "My Album/01 First Song.mp3", "size": 123, "modified": 1700000000000}]}`, with `modified` in milliseconds. Audio and cover images are both listed.
+- `GET /recordcollection/<path>`: the file, with `Range` requests supported and `Content-Range` exposed.

@@ -31,6 +31,10 @@ RC.Player = (function () {
   let visible = false;
   let editingMix = false;
   let playAt = 0;
+  let lastTime = 0;
+  let retries = 0;
+  let dropped = false;
+  let stallTimer = 0;
 
   function init() {
     audio = $('audio');
@@ -55,11 +59,12 @@ RC.Player = (function () {
     audio.addEventListener('play', () => { playAt = Date.now(); onPlayState(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) unstick(); });
     audio.addEventListener('pause', () => { clearEndTimer(); onPlayState(); save(); });
-    audio.addEventListener('playing', () => { errorRun = 0; if (RC.Files.iOS) mediaSession(); });
+    audio.addEventListener('playing', () => { errorRun = 0; retries = 0; if (RC.Files.iOS) mediaSession(); });
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('seeking', clearEndTimer);
     audio.addEventListener('ratechange', () => { clearEndTimer(); setSpin(); });
     audio.addEventListener('error', onError);
+    audio.addEventListener('waiting', onWaiting);
 
     $('pl-close').onclick = () => RC.App.closePlayer();
     $('pl-menu').onclick = () => { if (rec) RC.Library.recordMenu(rec.id, $('pl-menu')); };
@@ -157,8 +162,10 @@ RC.Player = (function () {
       return;
     }
     if (url) URL.revokeObjectURL(url);
-    url = URL.createObjectURL(files[i]);
+    url = RC.Files.urlFor(files[i]);
     pendingSeek = time > 0 ? time : null;
+    lastTime = time || 0;
+    dropped = false;
     audio.src = url;
     audio.defaultPlaybackRate = speed;
     audio.playbackRate = speed;
@@ -170,6 +177,7 @@ RC.Player = (function () {
   }
 
   function play() {
+    if ((audio.error || dropped) && files && files[idx]) { load(idx, lastTime, true); return; }
     const p = audio.play();
     if (p) p.catch(err => { if (err.name !== 'AbortError') console.warn(err); onPlayState(); });
   }
@@ -180,7 +188,7 @@ RC.Player = (function () {
     if (!isPlaying()) return;
     const at = audio.currentTime, src = audio.src, recent = Date.now() - playAt < 120000;
     setTimeout(() => {
-      if (document.hidden || !isPlaying() || audio.seeking || audio.src !== src || audio.currentTime !== at) return;
+      if (document.hidden || !isPlaying() || audio.seeking || audio.readyState < 3 || audio.src !== src || audio.currentTime !== at) return;
       audio.pause();
       if (recent) play();
     }, 700);
@@ -196,6 +204,7 @@ RC.Player = (function () {
     if (!files) return;
     const d = audio.duration || (track() && track().duration) || 0;
     t = Math.max(0, d ? Math.min(t, d - 0.25) : t);
+    if (audio.error || dropped) lastTime = t;
     if (audio.readyState >= 1) audio.currentTime = t;
     else pendingSeek = t;
     showTimes(t);
@@ -281,6 +290,47 @@ RC.Player = (function () {
 
   function onError() {
     if (!audio.src || !rec) return;
+    if (files && files[idx] && files[idx].remote) { remoteError(); return; }
+    cannotPlay();
+  }
+
+  // A track that stopped arriving from the server is tried again; with no connection it waits, paused, at the same spot.
+  async function remoteError() {
+    const seq = loadSeq, i = idx, at = lastTime, wasPlaying = !audio.paused;
+    const network = audio.error && audio.error.code === 2;
+    let problem = null;
+    try { await files[i].part(0, 1); } catch (err) { problem = err; }
+    if (seq !== loadSeq) return;
+    if (!problem && !network) { cannotPlay(); return; }
+    if (!problem && retries < 3) { retries++; load(i, at, wasPlaying); return; }
+    dropped = true;
+    audio.pause();
+    RC.toastError((problem ? problem.message : 'The sound from your media server keeps stopping') + '.');
+    RC.Library.render();
+  }
+
+  // Checks on the server when the sound has stopped arriving for a while.
+  function onWaiting() {
+    clearTimeout(stallTimer);
+    if (!files || !files[idx] || !files[idx].remote) return;
+    const seq = loadSeq;
+    stallTimer = setTimeout(async () => {
+      const stuck = () => seq === loadSeq && !audio.paused && !audio.error && audio.readyState < 3;
+      if (!stuck()) return;
+      try { await files[idx].part(0, 1); } catch (err) {
+        if (!stuck()) return;
+        lastTime = audio.currentTime;
+        dropped = true;
+        audio.pause();
+        RC.toastError(err.message + '.');
+        RC.Library.render();
+        return;
+      }
+      if (stuck()) onWaiting();
+    }, 6000);
+  }
+
+  function cannotPlay() {
     const name = rec.tracks[idx].path.split('/').pop();
     errorRun++;
     RC.toast('This browser cannot play ' + name, 4000);
@@ -411,7 +461,7 @@ RC.Player = (function () {
     const now = Date.now();
     if (!force && now - lastSave < 1000) return;
     lastSave = now;
-    st.position = { track: idx, time: audio.readyState >= 1 ? audio.currentTime : (pendingSeek || 0), updatedAt: now };
+    st.position = { track: idx, time: audio.error || dropped ? lastTime : audio.readyState >= 1 ? audio.currentTime : (pendingSeek || 0), updatedAt: now };
     st.speed = speed;
     st.updatedAt = now;
     try { await RC.DB.put('state', st); } catch (e) { console.warn('Could not save position', e); }
@@ -474,6 +524,7 @@ RC.Player = (function () {
   }
 
   function onTime() {
+    if (!audio.error && audio.readyState >= 1 && !audio.seeking) lastTime = audio.currentTime;
     if (!scrubbing) syncTime();
     paintChapter(false);
     checkSleep();
@@ -529,12 +580,24 @@ RC.Player = (function () {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
   }
 
+  // Looks for the tracks again after a download or a refresh.
+  async function filesChanged() {
+    const r = rec;
+    if (!r || !files) return;
+    const list = await RC.Files.resolve(r);
+    if (rec !== r || !files) return;
+    files = list;
+    if (!panelEl.hidden) paintPanel();
+  }
+
   // A mix's tracks changed: map gives each old track index its new one.
-  function tracksChanged(mix, map) {
+  async function tracksChanged(mix, map) {
+    if (!rec || rec.id !== mix.id) return;
+    const list = files && await RC.Files.resolve(mix);
     if (!rec || rec.id !== mix.id) return;
     rec = mix;
-    if (files) {
-      files = RC.Files.resolve(mix);
+    if (files && list) {
+      files = list;
       if (map) {
         if (map.has(idx)) idx = map.get(idx);
         else { audio.pause(); idx = Math.min(idx, rec.tracks.length - 1); if (idx >= 0) load(idx, 0, false); }
@@ -567,9 +630,9 @@ RC.Player = (function () {
       const items = [];
       if (mix) {
         items.push(h('div', { class: 'panel-actions mix-actions' },
-          h('button', { class: 'pill-btn small', text: 'Add tracks', onclick: () => RC.Mixes.addFiles(rec.id) }),
+          !RC.Server.on() && h('button', { class: 'pill-btn small', text: 'Add tracks', onclick: () => RC.Mixes.addFiles(rec.id) }),
           rec.tracks.length && h('button', { class: 'text-btn', text: editingMix ? 'Done' : 'Edit', onclick: () => { editingMix = !editingMix; paintPanel(); } })));
-        if (!rec.tracks.length) items.push(h('div', { class: 'panel-note', text: 'This mix is empty. Add tracks from files here, or from any record: open it, then use + next to a track in its list.' }));
+        if (!rec.tracks.length) items.push(h('div', { class: 'panel-note', text: 'This mix is empty. ' + (RC.Server.on() ? 'Add tracks from any record' : 'Add tracks from files here, or from any record') + ': open it, then use + next to a track in its list.' }));
       }
       rec.tracks.forEach((t, i) => {
         const gone = files && !files[i];
@@ -718,5 +781,5 @@ RC.Player = (function () {
   function current() { return rec ? rec.id : null; }
   function hasFiles() { return !!files; }
 
-  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, tracksChanged, reloadState, jumpTo, save };
+  return { init, prime, open, toggle, eject, current, hasFiles, setVisible, coverChanged, recordChanged, tracksChanged, filesChanged, reloadState, jumpTo, save };
 })();

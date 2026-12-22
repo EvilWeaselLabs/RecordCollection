@@ -1,6 +1,7 @@
 'use strict';
 
-// The collection is one folder of audio, read in place and never copied.
+// The collection is one folder of audio, read in place, or a media server.
+// Tracks downloaded from the server are stored on this device, one copy for every record that uses them.
 // Chrome and Edge keep the folder between launches; other browsers have it chosen again at each launch.
 RC.Files = (function () {
   const iOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -78,6 +79,17 @@ RC.Files = (function () {
       entries = files.filter(f => RC.isAudio(f.name) || RC.isImage(f.name))
         .map(f => ({ path: (f.webkitRelativePath || f.name).split('/').slice(1).join('/') || f.name, file: f }));
     }
+    return index(entries);
+  }
+
+  // Reads the list of files from the media server instead of a folder.
+  async function connectServer() {
+    const entries = (await RC.Server.list()).filter(e => RC.isAudio(e.path) || RC.isImage(e.path));
+    rootName = '';
+    return index(entries);
+  }
+
+  function index(entries) {
     byPath = new Map();
     byName = new Map();
     for (const e of entries) {
@@ -99,10 +111,67 @@ RC.Files = (function () {
     return list.find(x => x.file.size === t.size) || (list.length === 1 ? list[0] : null);
   }
 
-  // A File for each track, or null where a track is not in the collection.
-  function resolve(rec) {
-    return rec.tracks.map(t => { const e = find(t); return e ? e.file : null; });
+  // Downloaded copies, keyed by path, size and date.
+
+  let copies = new Map();
+
+  function copyKey(path, file) { return [path.toLowerCase(), file.size, file.lastModified].join('\n'); }
+
+  async function loadCopies() {
+    copies = new Map((await RC.DB.keys('copies')).filter(k => k.includes('\n')).map(k => [k.split('\n')[0], k]));
   }
+
+  function pathOf(t) { const e = find(t); return (e ? e.path : t.path).toLowerCase(); }
+  function copyOf(t) { return copies.get(pathOf(t)); }
+
+  // Whether the track's copy differs from the file now on the server.
+  function outdated(t) {
+    const e = find(t), k = copyOf(t);
+    return !!(e && e.file.remote && k && k !== copyKey(e.path, e.file));
+  }
+
+  async function keep(e, blob) {
+    const id = copyKey(e.path, e.file), old = copies.get(e.path.toLowerCase());
+    await RC.DB.put('copies', { id, blob });
+    if (old && old !== id) await RC.DB.del('copies', old);
+    copies.set(e.path.toLowerCase(), id);
+  }
+
+  // A track's file moved on the server: its copy follows.
+  async function moveCopy(from, to) {
+    from = from.toLowerCase();
+    to = to.toLowerCase();
+    const k = copies.get(from);
+    if (!k || from === to || copies.has(to)) return;
+    const c = await RC.DB.get('copies', k);
+    const id = [to].concat(k.split('\n').slice(1)).join('\n');
+    await RC.DB.put('copies', { id, blob: c.blob });
+    await RC.DB.del('copies', k);
+    copies.delete(from);
+    copies.set(to, id);
+  }
+
+  // Deletes every copy that none of these records uses.
+  async function keepOnly(records) {
+    const used = new Set(records.flatMap(r => r.tracks.map(pathOf)));
+    const gone = Array.from(copies.keys()).filter(p => !used.has(p));
+    await RC.DB.delMany('copies', gone.map(p => copies.get(p)));
+    gone.forEach(p => copies.delete(p));
+  }
+
+  // The file for each track: from the folder, the copy on this device or the server; null where there is none.
+  function resolve(rec) {
+    return Promise.all(rec.tracks.map(async t => {
+      const e = find(t);
+      if (e && !e.file.remote) return e.file;
+      const k = copyOf(t);
+      const c = k && await RC.DB.get('copies', k);
+      return c ? c.blob : e ? e.file : null;
+    }));
+  }
+
+  // An address the audio element can play.
+  function urlFor(file) { return file.remote ? file.url : URL.createObjectURL(file); }
 
   // Picks audio files and finds each in the collection; returns the matched entries and how many were not found.
   async function pickTracks() {
@@ -126,7 +195,8 @@ RC.Files = (function () {
   }
 
   return {
-    iOS, canKeep, canFolder, status, connect, find, resolve, pickTracks,
+    iOS, canKeep, canFolder, status, connect, connectServer, find, resolve, urlFor, pickTracks,
+    loadCopies, copyOf, outdated, keep, moveCopy, keepOnly,
     isConnected: () => connected, rootName: () => rootName
   };
 })();

@@ -9,6 +9,7 @@ RC.App = (function () {
   let coverFor = null;
   let importFor = null;
   let sheetDone = null;
+  let wanted = null;
 
   async function start() {
     document.querySelectorAll('[data-icon]').forEach(b => b.insertAdjacentHTML('afterbegin', RC.icon(b.dataset.icon, b.dataset.size ? +b.dataset.size : undefined)));
@@ -16,9 +17,12 @@ RC.App = (function () {
     RC.Library.init();
     RC.Player.init();
 
-    $('btn-refresh').onclick = () => connect(RC.Files.canKeep ? 'ready' : 'choose', true);
+    $('btn-refresh').onclick = () => RC.Server.on() ? refreshServer() : connect(RC.Files.canKeep ? 'ready' : 'choose', true);
     $('btn-connect').onclick = () => connect(connectMode, false);
     $('btn-connect-other').onclick = () => connect('choose', false);
+    $('btn-connect-server').onclick = () => showServerForm();
+    $('btn-server-cancel').onclick = () => RC.Server.on() ? showLibrary() : useFolder();
+    $('server-form').onsubmit = e => { e.preventDefault(); connectServer($('server-address').value); };
     $('btn-edit').onclick = () => {
       editing = RC.Library.setEditing(!editing);
       $('btn-edit').textContent = editing ? 'Done' : 'Edit';
@@ -35,6 +39,10 @@ RC.App = (function () {
       navigator.serviceWorker.register('sw.js').catch(err => console.warn('Offline cache unavailable', err));
     }
 
+    try {
+      await RC.Files.loadCopies();
+      if (await RC.Server.load()) { await openServer(); return; }
+    } catch (err) { console.error(err); }
     let st = { state: 'choose' };
     try { st = await RC.Files.status(); }
     catch (err) { console.error(err); RC.toast('Could not open storage: ' + err.message, 8000); }
@@ -51,7 +59,9 @@ RC.App = (function () {
     $('library').hidden = true;
     $('connect').hidden = false;
     $('connect-busy').hidden = true;
-    $('btn-connect').hidden = false;
+    $('connect-busy').classList.remove('error');
+    $('btn-connect').hidden = $('btn-connect-server').hidden = false;
+    $('server-form').hidden = true;
     const kept = st.state === 'allow';
     $('btn-connect').textContent = kept ? 'Connect "' + st.name + '"' : 'Choose your music folder';
     $('btn-connect-other').hidden = !kept;
@@ -72,7 +82,7 @@ RC.App = (function () {
       $('connect-busy').hidden = false;
       $('connect-busy').textContent = msg;
       $('btn-connect').hidden = true;
-      $('btn-connect-other').hidden = true;
+      $('btn-connect-other').hidden = $('btn-connect-server').hidden = true;
     };
     try {
       entries = await RC.Files.connect(mode, () => { if (!refreshing) busy('Reading your collection...'); else RC.toast('Reading your collection...', 60000); });
@@ -83,7 +93,7 @@ RC.App = (function () {
       return;
     }
     if (!entries) { if (!refreshing) showConnect(await RC.Files.status()); return; }
-    let changed = 0;
+    let changed = [];
     try {
       changed = await RC.Scan.sync(entries, (i, n) => {
         const msg = 'Reading record ' + i + ' of ' + n + '...';
@@ -93,16 +103,192 @@ RC.App = (function () {
       console.error(err);
       RC.toast('Could not read the collection: ' + err.message, 8000);
     }
+    changed.forEach(id => RC.Library.forget(id));
+    await showLibrary();
+    $('empty-folder').textContent = RC.Files.rootName() ? '"' + RC.Files.rootName() + '"' : 'this folder';
+    if (refreshing) RC.toast(updated(changed.length), 2400);
+    await primeLast();
+    askToPersist();
+  }
+
+  function updated(n) { return n ? n + (n === 1 ? ' record' : ' records') + ' new or updated' : 'Collection is up to date'; }
+  function askToPersist() { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
+
+  function showLibrary() {
     $('connect').hidden = true;
     $('library').hidden = false;
-    await RC.Library.reload();
-    $('empty-folder').textContent = RC.Files.rootName() ? '"' + RC.Files.rootName() + '"' : 'this folder';
-    if (refreshing) RC.toast(changed ? changed + (changed === 1 ? ' record' : ' records') + ' new or updated' : 'Collection is up to date', 2400);
-    if (!RC.Player.current() && S.lastRecord) {
-      const rec = await RC.DB.get('records', S.lastRecord);
-      if (rec && !rec.missing) RC.Player.prime(rec, await RC.DB.get('state', rec.id));
+    return RC.Library.reload();
+  }
+
+  // Puts the last played record in the mini player.
+  async function primeLast() {
+    if (RC.Player.current() || !S.lastRecord) return;
+    const rec = await RC.DB.get('records', S.lastRecord);
+    if (rec && (!rec.missing || (rec.keep && RC.Server.on()))) RC.Player.prime(rec, await RC.DB.get('state', rec.id));
+  }
+
+  // Connecting the media server.
+
+  let syncing = null;
+  let listing = null;
+
+  // Brings the records in line with the media server; resolves to the number new or changed.
+  function syncServer(onProgress) {
+    if (!syncing) {
+      listing = RC.Files.connectServer();
+      syncing = (async () => {
+        const changed = await RC.Scan.sync(await listing, onProgress);
+        changed.forEach(id => RC.Library.forget(id));
+        await tidyCopies();
+        return changed.length;
+      })().finally(async () => {
+        syncing = null;
+        $('empty-folder').textContent = 'your media server';
+        await RC.Library.reload();
+        await RC.Player.filesChanged();
+      });
     }
-    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    return syncing;
+  }
+
+  // Resolves once the server has answered with its list of files.
+  async function reachServer() {
+    if (RC.Server.isReachable()) return;
+    RC.toast('Connecting to your media server...', 60000);
+    if (!syncing) syncServer().catch(err => console.warn(err));
+    await listing;
+    RC.toast('');
+  }
+
+  // Opens the shelf from what is known on this device, then checks the media server.
+  async function openServer() {
+    if (!(await RC.DB.all('records')).some(r => r.kind === 'folder' && (!r.missing || r.keep))) { await connectServer(RC.Server.address()); return; }
+    await showLibrary();
+    await primeLast();
+    syncServer().then(n => { if (n) RC.toast(updated(n), 2400); }, err => console.warn(err));
+  }
+
+  async function connectServer(address) {
+    if ($('connect').hidden) showServerForm();
+    const busy = (msg, isError) => {
+      $('connect-busy').hidden = false;
+      $('connect-busy').textContent = msg;
+      $('connect-busy').classList.toggle('error', !!isError);
+    };
+    $('btn-connect-server').hidden = $('btn-connect').hidden = $('btn-connect-other').hidden = $('server-form').hidden = true;
+    busy('Connecting...');
+    const before = RC.Server.address();
+    try {
+      await RC.Server.use(address);
+      await syncServer((i, n) => busy('Reading record ' + i + ' of ' + n + '...'));
+    } catch (err) {
+      console.error(err);
+      if (before) await RC.Server.use(before); else await RC.Server.forget();
+      showServerForm(address);
+      busy(err.message + '.', true);
+      return;
+    }
+    await showLibrary();
+    await primeLast();
+    askToPersist();
+  }
+
+  async function refreshServer() {
+    RC.toast('Checking your media server...', 60000);
+    try {
+      const n = await syncServer((i, all) => RC.toast('Reading record ' + i + ' of ' + all + '...', 60000));
+      RC.toast(updated(n), 2400);
+    } catch (err) {
+      console.error(err);
+      RC.toastError(err.message + '.');
+    }
+  }
+
+  function showServerForm(address) {
+    showConnect({ state: 'choose' });
+    $('btn-connect').hidden = $('btn-connect-other').hidden = $('btn-connect-server').hidden = true;
+    $('connect-text').textContent = 'Type the address of your media server. This device remembers it. Records play from the server; download one to play it with no connection.';
+    $('server-form').hidden = false;
+    $('server-address').value = address || RC.Server.address();
+    $('btn-server-cancel').textContent = RC.Server.on() ? 'Back' : 'Use a music folder instead';
+  }
+
+  async function useFolder() {
+    await RC.Server.forget();
+    showConnect(await RC.Files.status());
+  }
+
+  // Downloads from the media server, one record at a time.
+
+  const downloads = new Map();
+  let queue = Promise.resolve();
+
+  function isDownloading(id) { return downloads.has(id); }
+  function stopDownload(id) { if (downloads.has(id)) downloads.get(id).stopped = true; }
+
+  function download(id) {
+    if (downloads.has(id)) return;
+    const job = { stopped: false };
+    if (downloads.size) RC.toast('Added to the downloads');
+    downloads.set(id, job);
+    queue = queue.then(() => fetchRecord(id, job)).catch(err => {
+      if (job.stopped) { RC.toast('Download stopped'); return; }
+      console.error(err);
+      RC.toastError((err.name === 'QuotaExceededError' ? 'This device is out of space for music' : err.message) + '.');
+    }).then(async () => {
+      downloads.delete(id);
+      await RC.Library.reload();
+      await RC.Player.filesChanged();
+    });
+  }
+
+  async function fetchRecord(id, job) {
+    const check = () => { if (job.stopped) throw new Error('Stopped'); };
+    check();
+    await reachServer();
+    const rec = await RC.DB.get('records', id);
+    const wanted = new Map();
+    for (const t of rec ? rec.tracks : []) {
+      const e = RC.Files.find(t);
+      if (e && e.file.remote && (!RC.Files.copyOf(t) || RC.Files.outdated(t))) wanted.set(e.path, e);
+    }
+    if (!wanted.size) throw new Error('These tracks are not on your media server');
+    const list = Array.from(wanted.values());
+    const total = list.reduce((s, e) => s + e.file.size, 0);
+    const room = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
+    if (room && room.quota && room.quota - room.usage < total) throw new Error('This device does not have enough space for "' + rec.title + '"');
+    rec.keep = true;
+    await RC.DB.put('records', rec);
+    askToPersist();
+    let done = 0, shown = -1;
+    for (const e of list) {
+      const blob = await e.file.blob(n => {
+        check();
+        const pct = Math.floor((done + n) / total * 100);
+        if (pct !== shown) { shown = pct; RC.toast('Downloading "' + rec.title + '" ' + pct + '%', 60000); }
+      });
+      check();
+      await RC.Files.keep(e, blob);
+      done += e.file.size;
+    }
+    RC.toast('Downloaded "' + rec.title + '"');
+  }
+
+  // Deletes tracks on this device that no downloaded record uses.
+  async function tidyCopies() {
+    await RC.Files.keepOnly((await RC.DB.all('records')).filter(r => r.keep));
+  }
+
+  async function removeDownload(id) {
+    const rec = await RC.DB.get('records', id);
+    if (!rec) return;
+    if (rec.missing && !confirm('"' + rec.title + '" is no longer on your media server.\n\nRemove the only copy on this device?')) return;
+    delete rec.keep;
+    await RC.DB.put('records', rec);
+    await tidyCopies();
+    await RC.Library.reload();
+    await RC.Player.filesChanged();
+    RC.toast('Removed the download of "' + rec.title + '"');
   }
 
   // Playing.
@@ -113,9 +299,19 @@ RC.App = (function () {
     const rec = await RC.DB.get('records', id);
     if (!rec) return;
     if (!opts.stay && RC.Player.current() === id && RC.Player.hasFiles() && !opts.fromStart) { showPlayer(); return; }
-    if (!RC.Files.isConnected()) { RC.toast('Connect your collection first'); return; }
-    const files = RC.Files.resolve(rec);
-    if (!rec.tracks.length) { RC.toast('This mix is empty. Add tracks from its menu.'); return; }
+    if (!rec.tracks.length) { RC.toast(RC.Server.on() ? 'This mix is empty. Open a record and use + next to a track.' : 'This mix is empty. Add tracks from its menu.'); return; }
+    wanted = id;
+    if (RC.Server.on()) {
+      if (rec.tracks.some(t => !RC.Files.copyOf(t))) {
+        try { await reachServer(); }
+        catch (err) {
+          if (rec.tracks.some(RC.Files.copyOf)) RC.toast('');
+          else { RC.toastError(err.message + '.'); return; }
+        }
+        if (wanted !== id || $('library').hidden) return;
+      }
+    } else if (!RC.Files.isConnected()) { RC.toast('Connect your collection first'); return; }
+    const files = await RC.Files.resolve(rec);
     if (!files.some(Boolean)) { RC.toast('None of these tracks are in the collection. Try Refresh.', 5000); return; }
     try { await RC.Player.open(rec, files, opts); }
     catch (err) { console.error(err); RC.toast('Could not play this record: ' + err.message, 5000); return; }
@@ -144,7 +340,7 @@ RC.App = (function () {
   function newMix(then) {
     sheet({
       title: 'New mix',
-      text: 'A mix is a record you put together from tracks anywhere in your collection. Nothing is copied.',
+      text: 'A mix is a record you put together from tracks anywhere in your collection.',
       fields: [{ name: 'title', label: 'Name', value: '' }],
       buttons: [
         { label: 'Create', primary: true, fn: async v => {
@@ -163,6 +359,7 @@ RC.App = (function () {
     if (!rec || rec.kind !== 'mix' || !confirm('Delete the mix "' + rec.title + '"?\n\nThis deletes the mix, its position and bookmarks. The tracks stay in your collection.')) return;
     if (RC.Player.current() === id) { closePlayer(); RC.Player.eject(id); }
     await RC.DB.removeRecord(id);
+    if (rec.keep) await tidyCopies();
     await RC.Library.reload();
     RC.toast('Deleted "' + rec.title + '"');
   }
@@ -347,12 +544,16 @@ RC.App = (function () {
       h('div', { class: 'popover-sep' }),
       RC.menuItem('Export all listening data', () => exportData()),
       RC.menuItem('Import all listening data', () => importDataFor(null)),
-      RC.Files.canKeep && [h('div', { class: 'popover-sep' }), RC.menuItem('Choose a different music folder', () => connect('choose', true))],
+      h('div', { class: 'popover-sep' }),
+      RC.Server.on()
+        ? [RC.menuItem('Change media server', () => showServerForm()), RC.menuItem('Use a music folder instead', () => useFolder())]
+        : [RC.Files.canKeep && RC.menuItem('Choose a different music folder', () => connect('choose', true)), RC.menuItem('Use a media server', () => showServerForm())],
       info
     ], $('btn-menu'));
     if (!el) return;
     const lines = ['RecordCollection ' + RC.VERSION + '.'];
-    if (RC.Files.rootName()) lines.push('Playing from "' + RC.Files.rootName() + '".');
+    if (RC.Server.on()) lines.push('Media server: ' + RC.Server.host() + (RC.Server.isReachable() ? '.' : ' (not reachable).'));
+    else if (RC.Files.rootName()) lines.push('Playing from "' + RC.Files.rootName() + '".');
     const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     if (RC.Files.iOS && !standalone) lines.push('To install: tap Share, then Add to Home Screen.');
     info.textContent = lines.join(' ');
@@ -401,5 +602,5 @@ RC.App = (function () {
 
   document.addEventListener('DOMContentLoaded', start);
 
-  return { play, showPlayer, closePlayer, newMix, deleteMix, editDetails, pickCover, restoreCover, exportData, importDataFor, clearData };
+  return { download, stopDownload, isDownloading, removeDownload, play, showPlayer, closePlayer, newMix, deleteMix, editDetails, pickCover, restoreCover, exportData, importDataFor, clearData };
 })();

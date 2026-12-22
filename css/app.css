@@ -153,6 +153,17 @@ body.has-mini #library { padding-bottom: calc(var(--safe-b) + 110px); }
   align-items: center; justify-content: center;
   background: rgba(0, 0, 0, 0.8); color: var(--fg); border: 1px solid rgba(255, 255, 255, 0.3);
 }
+/* Records still on the media server */
+.away-mark {
+  display: none; position: absolute; right: 5px; bottom: 5px; z-index: 3;
+  width: 24px; height: 24px; border-radius: 50%; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.72); color: var(--fg); pointer-events: none;
+}
+.away-mark svg { width: 14px; height: 14px; }
+.spine .away-mark { left: 50%; right: auto; bottom: 3px; width: 14px; height: 14px; margin-left: -7px; }
+.spine .away-mark svg { width: 10px; height: 10px; }
+.away .away-mark { display: flex; }
+.unreachable .away .record, .unreachable .away .spine-body { opacity: 0.4; }
 .remove svg { width: 16px; height: 16px; }
 .editing .remove { display: flex; }
 
@@ -479,6 +490,7 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 body.has-mini:not(.listening) #toast { bottom: calc(var(--safe-b) + 96px); }
+#toast.error { color: #ff6b5e; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @keyframes rc-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -496,8 +508,16 @@ body.has-mini:not(.listening) #toast { bottom: calc(var(--safe-b) + 96px); }
 .connect-art { margin-bottom: 26px; }
 .connect-art .empty-disc { margin: 0 auto; }
 #connect .empty-sub { margin-bottom: 22px; }
-#btn-connect-other { margin-top: 8px; color: var(--muted); }
+#btn-connect-other, #btn-connect-server, #btn-server-cancel { margin-top: 8px; color: var(--muted); }
+#server-form { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(340px, 100%); }
+#server-address {
+  width: 100%; box-sizing: border-box; padding: 12px 14px; margin-bottom: 8px; text-align: center;
+  font: 16px var(--ui-font); color: var(--fg); background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 12px; outline: none;
+}
+#server-address:focus { border-color: var(--muted); }
 .connect-busy { color: var(--muted); font-size: 14px; }
+.connect-busy.error { color: #ff6b5e; }
 .pill-btn:disabled { opacity: 0.4; }
 
 /* Track list rows with add and mix editing buttons */
